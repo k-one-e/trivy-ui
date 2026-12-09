@@ -23,7 +23,7 @@ import (
 //
 // score = 100 × entry × exploit × impact; entry: open internet 1.0, node
 // port/host network 0.7, internet behind SSO 0.4; exploit: KEV 1.0, EPSS ≥ 50%
-// 0.9, critical 0.7, EPSS ≥ 10% 0.6. Every path names the fixes that break
+// 0.9, critical 0.7, EPSS ≥ 10% 0.6 (EPSS for Medium and above only). Every path names the fixes that break
 // it; /api/v1/attackpaths ranks those fixes by the paths they remove.
 //
 // Crown jewels: CROWN_JEWELS ("namespace/workload,..."), what matters most
@@ -87,15 +87,19 @@ func crownJewels() map[string]bool {
 	return set
 }
 
+// exploitFactor: KEV always counts; EPSS only for Medium and above, since
+// old low-severity protocol issues (e.g. BEAST, CVE-2011-3389) carry high
+// EPSS scores without being a realistic way into a server.
 func exploitFactor(e exploit) float64 {
+	epssCounts := e.severity == "critical" || e.severity == "high" || e.severity == "medium"
 	switch {
 	case e.kev:
 		return 1.0
-	case e.epss >= 0.5:
+	case epssCounts && e.epss >= 0.5:
 		return 0.9
 	case e.severity == "critical":
 		return 0.7
-	case e.epss >= 0.1:
+	case epssCounts && e.epss >= 0.1:
 		return 0.6
 	}
 	return 0

@@ -7,6 +7,18 @@ import (
 	"trivy-ui/kubernetes"
 )
 
+func TestExploitFactorIgnoresEPSSOfLowFindings(t *testing.T) {
+	if f := exploitFactor(exploit{severity: "low", epss: 0.73}); f != 0 {
+		t.Errorf("low with high EPSS = %v, want 0", f)
+	}
+	if f := exploitFactor(exploit{severity: "low", kev: true}); f != 1 {
+		t.Errorf("low in KEV = %v, want 1", f)
+	}
+	if f := exploitFactor(exploit{severity: "high", epss: 0.6}); f != 0.9 {
+		t.Errorf("high with EPSS 60%% = %v, want 0.9", f)
+	}
+}
+
 func TestBuildPathsFindsSharedCredentialsAndRespectsPolicies(t *testing.T) {
 	t.Setenv("POD_CIDR", "10.42.0.0/16")
 	app := &kubernetes.WorkloadInfo{Namespace: "default", Name: "immich", Labels: map[string]string{"app": "immich"},

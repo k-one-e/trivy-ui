@@ -115,7 +115,8 @@ a workload reachable through any Service is at least P2. Unknown inputs count
 The **Attack paths** view combines findings into what an attacker can do
 with them. A path starts at a workload reachable from outside (an Ingress or
 Traefik IngressRoute, a node port or the host network) that has an
-exploitable vulnerability (CISA KEV, EPSS ≥ 10 % or Critical) and ends at:
+exploitable vulnerability (CISA KEV, EPSS ≥ 10 % for Medium and above, or
+Critical) and ends at:
 
 - a **crown jewel** (`CROWN_JEWELS`) it is, or whose volumes it mounts;
 - **credentials** it shares with a crown jewel (the same Secret), stronger
@@ -128,7 +129,7 @@ exploitable vulnerability (CISA KEV, EPSS ≥ 10 % or Critical) and ends at:
 
 `score = 100 × entry × exploit × impact` (entry: open internet 1.0, node port
 0.7, behind SSO 0.4; exploit: KEV 1.0, EPSS ≥ 50 % 0.9, Critical 0.7, EPSS ≥
-10 % 0.6). Each path lists its evidence and the fixes that break it; the
+10 % 0.6; EPSS only for Medium and above). Each path lists its evidence and the fixes that break it; the
 view ranks those fixes by how many paths they remove. NetworkPolicies are
 evaluated per workload (pod selector, namespace selector, ipBlocks against
 `POD_CIDR`), ignoring ports.

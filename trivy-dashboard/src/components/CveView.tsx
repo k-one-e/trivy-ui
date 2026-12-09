@@ -200,7 +200,7 @@ function CveRow({ item, open, onToggle, onOpenReport }: { item: VulnerabilityEnt
             ))}
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="w-full min-w-[760px] text-xs">
               <thead className="text-muted-foreground text-left">
                 <tr><th className="py-1 pr-3 font-medium">Risk</th><th className="py-1 pr-3 font-medium">Workload</th><th className="py-1 pr-3 font-medium">Exposure</th><th className="py-1 pr-3 font-medium">Image</th><th className="py-1 pr-3 font-medium">Package</th><th className="py-1 font-medium">Upgrade</th></tr>
               </thead>
@@ -218,7 +218,7 @@ function CveRow({ item, open, onToggle, onOpenReport }: { item: VulnerabilityEnt
                       {o.accepted && <div className="mt-0.5"><AcceptedChip accepted={o.accepted} /></div>}
                     </td>
                     <td className="py-1.5 pr-3"><ExposureLabel exposure={o.exposure} /></td>
-                    <td className="py-1.5 pr-3 font-mono break-all">{o.image}</td>
+                    <td className="py-1.5 pr-3 font-mono break-all min-w-[14rem]">{o.image}</td>
                     <td className="py-1.5 pr-3 font-mono">{o.package}</td>
                     <td className="py-1.5 font-mono whitespace-nowrap">
                       {o.installed} {o.fixed ? <>→ <span className="text-green-700 dark:text-green-400">{o.fixed}</span></> : <span className="text-muted-foreground">(no fix)</span>}

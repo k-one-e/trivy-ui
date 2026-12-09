@@ -40,6 +40,8 @@ type TagAdvice struct {
 	NewerMajor string `json:"newer_major,omitempty"`
 	// The tag now points to another image than the one running.
 	Rebuilt bool `json:"rebuilt,omitempty"`
+	// The workload names the image by digest: a redeploy keeps the old build.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 type registryCheck struct {

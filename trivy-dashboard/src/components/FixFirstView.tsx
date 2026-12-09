@@ -46,7 +46,7 @@ export function FixFirstView({ cluster, namespace, onOpenReport }: FixFirstViewP
         <div>
           <h2 className="text-2xl font-bold">Fix first</h2>
           <p className="text-sm text-muted-foreground">
-            Images ranked by the risk an upgrade removes{namespace ? ` in ${namespace}` : ""}. Accepted risks are left out.
+            Images ranked by what an upgrade removes{namespace ? ` in ${namespace}` : ""}: P1 findings first, then P2, then the risk of all P1–P3 findings. Accepted risks are left out.
           </p>
         </div>
         <div className="flex gap-2">
@@ -62,7 +62,8 @@ export function FixFirstView({ cluster, namespace, onOpenReport }: FixFirstViewP
       {data && (
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {items.length} image{items.length === 1 ? "" : "s"} with fixes · removable risk {Math.round(totalRemovable).toLocaleString()}
-          {data.without_fix > 0 && ` · ${data.without_fix} image${data.without_fix === 1 ? "" : "s"} with nothing to fix yet`}
+          {data.low_risk_only > 0 && ` · ${data.low_risk_only} more with only low-risk (P4) fixes`}
+          {data.without_fix > 0 && ` · ${data.without_fix} with nothing to fix yet`}
           {checking && " · checking registries for newer tags…"}
           {data.feeds.kev_entries === 0 && " · exploit data (KEV/EPSS) not loaded yet"}
         </p>
@@ -106,6 +107,13 @@ function ActionLine({ plan }: { plan: FixPlan }) {
           {advice.newer_major && <span className="text-muted-foreground">(new major available: <code className="font-mono">{advice.newer_major}</code>, read its upgrade notes)</span>}
         </span>
       )
+    case "repin":
+      return (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          <RefreshCw className="h-4 w-4 text-amber-600" />
+          Pinned by digest: <code className="font-mono">{plan.tag}</code> has a newer build — move the digest (if the pin follows an upstream project, wait for it)
+        </span>
+      )
     case "repull":
       return <span className="inline-flex items-center gap-1.5"><RefreshCw className="h-4 w-4 text-green-600" />The tag <code className="font-mono">{plan.tag}</code> was rebuilt since you pulled it: redeploy to pick up base-image fixes</span>
     default:
@@ -136,10 +144,13 @@ function PlanCard({ plan, rank, share, open, onToggle, onOpenReport }: {
             <span className="font-mono text-sm font-semibold break-all">{plan.image}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            {(["p1", "p2", "p3"] as const).map((p) => plan[`fixable_${p}`] > 0 && (
+              <span key={p} className="px-2 py-0.5 rounded bg-muted font-semibold">−{plan[`fixable_${p}`]} {p.toUpperCase()}</span>
+            ))}
             {plan.fixable_critical > 0 && <span className="px-2 py-0.5 rounded bg-red-500/10 text-red-600 dark:text-red-400 font-medium">−{plan.fixable_critical} Critical</span>}
             {plan.fixable_high > 0 && <span className="px-2 py-0.5 rounded bg-orange-500/10 text-orange-600 dark:text-orange-400 font-medium">−{plan.fixable_high} High</span>}
             {(plan.fixable_kev ?? 0) > 0 && <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-600/15 text-red-700 dark:text-red-300 font-bold"><Flame className="h-3 w-3" />{plan.fixable_kev} known exploited</span>}
-            <span className="text-muted-foreground">removes risk {plan.removable_risk} of {plan.total_risk}</span>
+            <span className="text-muted-foreground" title="Sum of the risk scores of P1–P3 findings">removes risk {plan.removable_risk} of {plan.total_risk}</span>
             <span className="text-muted-foreground">· {plan.workloads.map((w) => `${w.namespace}/${w.name}`).join(", ")}</span>
             {(plan.accepted ?? 0) > 0 && <span className="text-muted-foreground">· {plan.accepted} accepted left out</span>}
           </div>

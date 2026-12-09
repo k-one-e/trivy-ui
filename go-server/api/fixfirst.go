@@ -10,9 +10,11 @@ import (
 
 // Fix first: per image, what an upgrade removes. Findings with a fixed
 // version are grouped by package; an image's removable risk is the sum of
-// the risk scores of its fixable findings (each vulnerability and package
-// once, with the highest score among the workloads running the image).
-// Accepted risks are left out unless accepted=show.
+// the risk scores of its fixable findings that rank P1-P3 (each
+// vulnerability and package once, with the highest score among the workloads
+// running the image). P4 findings are listed but do not rank an image, so
+// thousands of low-risk findings cannot outweigh one that matters. Accepted
+// risks are left out unless accepted=show.
 
 type PackageFix struct {
 	Package   string   `json:"package"`
@@ -39,13 +41,17 @@ type FixPlan struct {
 	FixableCritical int             `json:"fixable_critical"`
 	FixableHigh     int             `json:"fixable_high"`
 	FixableKEV      int             `json:"fixable_kev,omitempty"`
+	FixableP1       int             `json:"fixable_p1"`
+	FixableP2       int             `json:"fixable_p2"`
+	FixableP3       int             `json:"fixable_p3"`
 	RemovableRisk   float64         `json:"removable_risk"`
 	TotalRisk       float64         `json:"total_risk"`
 	TopPriority     string          `json:"top_priority,omitempty"`
 	Packages        []PackageFix    `json:"packages"`
 	Advice          TagAdvice       `json:"advice"`
 	// What to do: "rebuild" (built locally), "update" (a newer tag exists),
-	// "repull" (the tag was rebuilt), "upstream" (wait for a newer release).
+	// "repull" (the tag was rebuilt), "repin" (pinned by digest and the tag
+	// was rebuilt: move the digest), "upstream" (wait for a newer release).
 	Action   string `json:"action"`
 	Accepted int    `json:"accepted,omitempty"`
 }
@@ -94,15 +100,20 @@ func (h *Handler) GetFixFirst(w http.ResponseWriter, r *http.Request) {
 			digest = exposureIndex.RunningDigest(report.Namespace, workload.Name, container)
 		}
 		image, _ := reportImage(report)
-		key := image + "@" + digest
-		state := images[key]
+		state := images[image]
 		if state == nil {
 			state = &imageState{
-				plan:     &FixPlan{Image: image, Registry: server, Repository: repository, Tag: tag, Digest: digest},
+				plan:     &FixPlan{Image: image, Registry: server, Repository: repository, Tag: tag},
 				findings: map[string]*fixFinding{},
 				seen:     map[string]bool{},
 			}
-			images[key] = state
+			images[image] = state
+		}
+		if state.plan.Digest == "" {
+			state.plan.Digest = digest
+		}
+		if exposureIndex.PinnedByDigest(report.Namespace, workload.Name, container) {
+			state.plan.Advice.Pinned = true
 		}
 		ref := ReportRef{Cluster: report.Cluster, Namespace: report.Namespace, Type: report.Type, Name: report.Name}
 		workloadKey := report.Cluster + "/" + report.Namespace + "/" + workload.Kind + "/" + workload.Name
@@ -140,12 +151,17 @@ func (h *Handler) GetFixFirst(w http.ResponseWriter, r *http.Request) {
 	}
 
 	plans := make([]FixPlan, 0, len(images))
-	withoutFix := 0
+	withoutFix, lowRiskOnly := 0, 0
 	for _, state := range images {
 		plan := state.plan
+		pinned := plan.Advice.Pinned
 		packages := map[string]*PackageFix{}
+		hasFix := false
 		for _, f := range state.findings {
-			plan.TotalRisk += f.risk.Score
+			ranked := f.risk.Score >= priorityP3
+			if ranked {
+				plan.TotalRisk += f.risk.Score
+			}
 			switch f.severity {
 			case "critical":
 				plan.Critical++
@@ -155,7 +171,18 @@ func (h *Handler) GetFixFirst(w http.ResponseWriter, r *http.Request) {
 			if f.fixed == "" {
 				continue
 			}
-			plan.RemovableRisk += f.risk.Score
+			hasFix = true
+			if ranked {
+				plan.RemovableRisk += f.risk.Score
+			}
+			switch f.risk.Priority {
+			case "P1":
+				plan.FixableP1++
+			case "P2":
+				plan.FixableP2++
+			case "P3":
+				plan.FixableP3++
+			}
 			if priorityRank[f.risk.Priority] < priorityRank[plan.TopPriority] {
 				plan.TopPriority = f.risk.Priority
 			}
@@ -196,7 +223,11 @@ func (h *Handler) GetFixFirst(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if plan.RemovableRisk == 0 {
-			withoutFix++
+			if hasFix {
+				lowRiskOnly++
+			} else {
+				withoutFix++
+			}
 			continue
 		}
 		for _, fix := range packages {
@@ -213,11 +244,14 @@ func (h *Handler) GetFixFirst(w http.ResponseWriter, r *http.Request) {
 		})
 		plan.RemovableRisk, plan.TotalRisk = round1(plan.RemovableRisk), round1(plan.TotalRisk)
 		plan.Advice = registryAdvisor.Advice(plan.Registry, plan.Repository, plan.Tag, plan.Digest)
+		plan.Advice.Pinned = pinned
 		switch {
 		case plan.Advice.Local:
 			plan.Action = "rebuild"
 		case plan.Advice.Newer != "":
 			plan.Action = "update"
+		case plan.Advice.Rebuilt && pinned:
+			plan.Action = "repin"
 		case plan.Advice.Rebuilt:
 			plan.Action = "repull"
 		default:
@@ -226,13 +260,20 @@ func (h *Handler) GetFixFirst(w http.ResponseWriter, r *http.Request) {
 		plans = append(plans, *plan)
 	}
 	sort.Slice(plans, func(i, j int) bool {
-		if plans[i].RemovableRisk != plans[j].RemovableRisk {
-			return plans[i].RemovableRisk > plans[j].RemovableRisk
+		a, b := plans[i], plans[j]
+		if a.FixableP1 != b.FixableP1 {
+			return a.FixableP1 > b.FixableP1
 		}
-		return plans[i].Image < plans[j].Image
+		if a.FixableP2 != b.FixableP2 {
+			return a.FixableP2 > b.FixableP2
+		}
+		if a.RemovableRisk != b.RemovableRisk {
+			return a.RemovableRisk > b.RemovableRisk
+		}
+		return a.Image < b.Image
 	})
 	writeJSON(w, http.StatusOK, Response{Code: CodeSuccess, Message: "Success", Data: map[string]interface{}{
-		"items": plans, "total": len(plans), "without_fix": withoutFix, "indexed": indexed,
+		"items": plans, "total": len(plans), "without_fix": withoutFix, "low_risk_only": lowRiskOnly, "indexed": indexed,
 		"feeds": GetExploitFeeds().Status(),
 	}})
 }

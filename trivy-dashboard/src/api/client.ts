@@ -316,6 +316,7 @@ export interface TagAdvice {
   newer?: string
   newer_major?: string
   rebuilt?: boolean
+  pinned?: boolean
 }
 
 export interface PackageFix {
@@ -343,12 +344,15 @@ export interface FixPlan {
   fixable_critical: number
   fixable_high: number
   fixable_kev?: number
+  fixable_p1: number
+  fixable_p2: number
+  fixable_p3: number
   removable_risk: number
   total_risk: number
   top_priority?: Priority
   packages: PackageFix[]
   advice: TagAdvice
-  action: "rebuild" | "update" | "repull" | "upstream"
+  action: "rebuild" | "update" | "repull" | "repin" | "upstream"
   accepted?: number
 }
 
@@ -365,6 +369,7 @@ export interface FixFirstList {
   items: FixPlan[]
   total: number
   without_fix: number
+  low_risk_only: number
   indexed: boolean
   feeds: FeedStatus
 }

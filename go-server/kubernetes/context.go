@@ -40,6 +40,7 @@ type ExposureIndex struct {
 	mu        sync.RWMutex
 	exposure  map[string]string
 	digests   map[string]string
+	pinned    map[string]bool
 	ready     bool
 	stop      chan struct{}
 	stopOnce  sync.Once
@@ -123,10 +124,11 @@ func (x *ExposureIndex) collect(c *Client) error {
 	if err != nil {
 		return err
 	}
-	digests := runningDigests(pods.Items)
+	digests, pinned := runningDigests(pods.Items)
 	x.mu.Lock()
 	x.exposure = exposure
 	x.digests = digests
+	x.pinned = pinned
 	x.ready = true
 	x.collected = time.Now()
 	x.mu.Unlock()
@@ -170,11 +172,25 @@ func (x *ExposureIndex) RunningDigest(namespace, workload, container string) str
 	return x.digests[namespace+"/"+workload+"/"+container]
 }
 
-// runningDigests maps namespace/workload/container to the digest of the image
-// its running pods use. A pod of a ReplicaSet belongs to the Deployment named
-// like the ReplicaSet without its pod-template-hash.
-func runningDigests(pods []corev1.Pod) map[string]string {
+// PinnedByDigest reports whether the workload container's image reference
+// names a digest ("repo:tag@sha256:..."), so redeploying cannot pick up a
+// rebuilt tag.
+func (x *ExposureIndex) PinnedByDigest(namespace, workload, container string) bool {
+	if x == nil {
+		return false
+	}
+	x.mu.RLock()
+	defer x.mu.RUnlock()
+	return x.pinned[namespace+"/"+workload+"/"+container]
+}
+
+// runningDigests maps namespace/workload/container (init containers too) to
+// the digest of the image its running pods use, and tells which image
+// references are pinned by digest. A pod of a ReplicaSet belongs to the
+// Deployment named like the ReplicaSet without its pod-template-hash.
+func runningDigests(pods []corev1.Pod) (map[string]string, map[string]bool) {
 	digests := map[string]string{}
+	pinned := map[string]bool{}
 	for _, pod := range pods {
 		if pod.Status.Phase != corev1.PodRunning {
 			continue
@@ -194,13 +210,19 @@ func runningDigests(pods []corev1.Pod) map[string]string {
 		if workload == "" {
 			workload = pod.Name
 		}
-		for _, status := range pod.Status.ContainerStatuses {
+		prefix := pod.Namespace + "/" + workload + "/"
+		for _, status := range append(append([]corev1.ContainerStatus(nil), pod.Status.ContainerStatuses...), pod.Status.InitContainerStatuses...) {
 			if digest := ImageDigest(status.ImageID); digest != "" {
-				digests[pod.Namespace+"/"+workload+"/"+status.Name] = digest
+				digests[prefix+status.Name] = digest
+			}
+		}
+		for _, container := range append(append([]corev1.Container(nil), pod.Spec.Containers...), pod.Spec.InitContainers...) {
+			if strings.Contains(container.Image, "@sha256:") {
+				pinned[prefix+container.Name] = true
 			}
 		}
 	}
-	return digests
+	return digests, pinned
 }
 
 func (x *ExposureIndex) Stop() {

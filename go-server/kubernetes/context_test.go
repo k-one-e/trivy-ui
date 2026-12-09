@@ -42,7 +42,13 @@ func TestRunningDigestsMapPodsToWorkloads(t *testing.T) {
 			OwnerReferences: []metav1.OwnerReference{{Kind: "ReplicaSet", Name: "web-7d9f6b5c4", Controller: &controller}}},
 		Status: corev1.PodStatus{Phase: corev1.PodRunning, ContainerStatuses: []corev1.ContainerStatus{{Name: "app", ImageID: "docker.io/library/web@sha256:abc"}}},
 	}}
-	if got := runningDigests(pods)["default/web/app"]; got != "sha256:abc" {
-		t.Errorf("digest = %q", got)
+	pods[0].Spec.InitContainers = []corev1.Container{{Name: "seed", Image: "docker.io/library/web:1@sha256:def"}}
+	pods[0].Status.InitContainerStatuses = []corev1.ContainerStatus{{Name: "seed", ImageID: "docker.io/library/web@sha256:def"}}
+	digests, pinned := runningDigests(pods)
+	if digests["default/web/app"] != "sha256:abc" || digests["default/web/seed"] != "sha256:def" {
+		t.Errorf("digests = %v", digests)
+	}
+	if pinned["default/web/app"] || !pinned["default/web/seed"] {
+		t.Errorf("pinned = %v", pinned)
 	}
 }

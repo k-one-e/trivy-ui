@@ -60,6 +60,12 @@ type FamilyTotals struct {
 	FixableMedium   int `json:"fixable_medium"`
 	FixableLow      int `json:"fixable_low"`
 	FixableUnknown  int `json:"fixable_unknown"`
+	// Findings left out above because they are accepted risks.
+	AcceptedCritical int `json:"accepted_critical"`
+	AcceptedHigh     int `json:"accepted_high"`
+	AcceptedMedium   int `json:"accepted_medium"`
+	AcceptedLow      int `json:"accepted_low"`
+	AcceptedUnknown  int `json:"accepted_unknown"`
 }
 
 func (t *FamilyTotals) add(counts reportCounts) {
@@ -91,6 +97,74 @@ type FamilyOverview struct {
 	RBAC              FamilyTotals     `json:"rbac"`
 	Secrets           FamilyTotals     `json:"secrets"`
 	Compliance        ComplianceTotals `json:"compliance"`
+}
+
+func (t *FamilyTotals) addAccepted(counts reportCounts) {
+	t.AcceptedCritical += counts.critical
+	t.AcceptedHigh += counts.high
+	t.AcceptedMedium += counts.medium
+	t.AcceptedLow += counts.low
+	t.AcceptedUnknown += counts.unknown
+}
+
+func (c reportCounts) minus(o reportCounts) reportCounts {
+	c.critical -= o.critical
+	c.high -= o.high
+	c.medium -= o.medium
+	c.low -= o.low
+	c.unknown -= o.unknown
+	c.fixableCritical -= o.fixableCritical
+	c.fixableHigh -= o.fixableHigh
+	c.fixableMedium -= o.fixableMedium
+	c.fixableLow -= o.fixableLow
+	c.fixableUnknown -= o.fixableUnknown
+	return c
+}
+
+// acceptedCounts counts the findings of a vulnerability report that are
+// accepted risks in the workload's scope.
+func acceptedCounts(report Report, workload string, accepted *AcceptedRisks) reportCounts {
+	var counts reportCounts
+	if accepted == nil || len(accepted.Rules()) == 0 {
+		return counts
+	}
+	findings, _ := reportFindings(report)
+	scope := acceptanceScope(report.Namespace, workload)
+	for _, raw := range findings {
+		finding, ok := raw.([]interface{})
+		if !ok || accepted.Match(findingField(finding, kubernetes.FindingID), scope) == nil {
+			continue
+		}
+		fixable := findingField(finding, kubernetes.FindingFixed) != ""
+		switch findingField(finding, kubernetes.FindingSeverity) {
+		case "critical":
+			counts.critical++
+			if fixable {
+				counts.fixableCritical++
+			}
+		case "high":
+			counts.high++
+			if fixable {
+				counts.fixableHigh++
+			}
+		case "medium":
+			counts.medium++
+			if fixable {
+				counts.fixableMedium++
+			}
+		case "low":
+			counts.low++
+			if fixable {
+				counts.fixableLow++
+			}
+		default:
+			counts.unknown++
+			if fixable {
+				counts.fixableUnknown++
+			}
+		}
+	}
+	return counts
 }
 
 func (c reportCounts) any() bool {
@@ -128,7 +202,10 @@ func workloadGeneration(registry *ClusterRegistry) uint64 {
 	return total
 }
 
-func aggregateOverview(reports []Report, include func(Report) bool, resolve workloadResolverFunc) *ClusterOverview {
+// aggregateOverview counts the reports; vulnerability findings that are
+// accepted risks are left out of the vulnerability totals and workloads and
+// counted separately.
+func aggregateOverview(reports []Report, include func(Report) bool, resolve workloadResolverFunc, accepted *AcceptedRisks) *ClusterOverview {
 	overview := &ClusterOverview{
 		ScanTypesBreakdown:     make(map[string]TypeBreakdown),
 		TopVulnerableWorkloads: []WorkloadSummary{},
@@ -183,7 +260,10 @@ func aggregateOverview(reports []Report, include func(Report) bool, resolve work
 			overview.Families.Compliance.Pass += counts.compliancePass
 			overview.Families.Compliance.Fail += counts.complianceFail
 		case familyVulnerabilities:
+			acceptedHere := acceptedCounts(report, workload.Name, accepted)
+			counts = counts.minus(acceptedHere)
 			overview.Families.Vulnerabilities.add(counts)
+			overview.Families.Vulnerabilities.addAccepted(acceptedHere)
 			if counts.critical == 0 && counts.high == 0 {
 				continue
 			}
@@ -267,7 +347,7 @@ func aggregateOverview(reports []Report, include func(Report) bool, resolve work
 func (c *Cache) GetOverviewData(clusterFilter string) *ClusterOverview {
 	overview := aggregateOverview(c.ReportSummaries(), func(report Report) bool {
 		return clusterFilter == "" || report.Cluster == clusterFilter
-	}, registryWorkloadResolver(GetDefaultRegistry()))
+	}, registryWorkloadResolver(GetDefaultRegistry()), GetAcceptedRisks())
 	if clusterFilter == "" {
 		overview.VulnerableNamespaces = []NamespaceSummary{}
 	} else {

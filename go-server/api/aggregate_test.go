@@ -54,7 +54,7 @@ func overviewFixture() ([]Report, workloadResolverFunc) {
 
 func TestAggregateOverviewSeparatesFamilies(t *testing.T) {
 	reports, resolve := overviewFixture()
-	overview := aggregateOverview(reports, nil, resolve)
+	overview := aggregateOverview(reports, nil, resolve, nil)
 
 	vulns := overview.Families.Vulnerabilities
 	if vulns.Reports != 3 || vulns.Critical != 4 || vulns.High != 28 || vulns.Unknown != 57 || vulns.FixableCritical != 3 || vulns.FixableHigh != 13 {
@@ -86,7 +86,7 @@ func TestAggregateOverviewSeparatesFamilies(t *testing.T) {
 
 func TestAggregateOverviewGroupsWorkloads(t *testing.T) {
 	reports, resolve := overviewFixture()
-	overview := aggregateOverview(reports, nil, resolve)
+	overview := aggregateOverview(reports, nil, resolve, nil)
 
 	if len(overview.TopVulnerableWorkloads) != 2 {
 		t.Fatalf("top workloads = %+v", overview.TopVulnerableWorkloads)
@@ -113,7 +113,7 @@ func TestAggregateOverviewGroupsWorkloads(t *testing.T) {
 func TestVulnerabilityTrendRecords(t *testing.T) {
 	reports, resolve := overviewFixture()
 	scopes := map[string]map[string]struct{}{"nuc": {"_": {}, "default": {}, "empty": {}}}
-	records := vulnerabilityTrendRecords(reports, resolve, scopes)
+	records := vulnerabilityTrendRecords(reports, resolve, scopes, nil)
 	byScope := map[string]TrendRecord{}
 	for _, record := range records {
 		if record.Kind != TrendKindVulnerabilities {

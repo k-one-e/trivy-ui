@@ -574,6 +574,7 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	api.StartExploitFeeds()
 	router := api.NewRouter(firstClient, staticPath, cacheSvc, clusterRegistry, config.GetGlobalRegistry(), authService, sourceScope)
 	utils.LogInfo("Router created")
 

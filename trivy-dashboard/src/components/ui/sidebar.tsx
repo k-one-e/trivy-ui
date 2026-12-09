@@ -18,6 +18,8 @@ import {
   GripVertical,
   Search,
   Container,
+  Wrench,
+  ShieldAlert,
 } from "lucide-react"
 import { cn, formatReportTypeName } from "@/lib/utils"
 import { Combobox } from "./combobox"
@@ -38,8 +40,10 @@ export interface SidebarProps {
 }
 
 const VIEWS = [
-  { id: "cves", label: "Vulnerabilities", hint: "Each CVE once, where it is", icon: Bug },
+  { id: "fixfirst", label: "Fix first", hint: "Upgrades that remove the most risk", icon: Wrench },
+  { id: "cves", label: "Vulnerabilities", hint: "Each CVE once, ranked by risk", icon: Bug },
   { id: "images", label: "Images", hint: "Findings per image", icon: Container },
+  { id: "posture", label: "Posture", hint: "Kubescape configuration controls", icon: ShieldAlert },
 ] as const
 
 function formatCount(count: number): string {

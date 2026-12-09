@@ -15,6 +15,9 @@ const OverviewDashboard = lazyWithReload(() => import("./OverviewDashboard").the
 const GlobalHub = lazyWithReload(() => import("./GlobalHub").then((module) => ({ default: module.GlobalHub })))
 const CveView = lazyWithReload(() => import("./CveView").then((module) => ({ default: module.CveView })))
 const ImagesView = lazyWithReload(() => import("./ImagesView").then((module) => ({ default: module.ImagesView })))
+const FixFirstView = lazyWithReload(() => import("./FixFirstView").then((module) => ({ default: module.FixFirstView })))
+const PostureView = lazyWithReload(() => import("./PostureView").then((module) => ({ default: module.PostureView })))
+const VIEW_IDS = ["cves", "images", "fixfirst", "posture"]
 
 const METADATA_REFRESH_INTERVAL = 30000
 const COUNTS_REFRESH_INTERVAL = 15000
@@ -485,11 +488,12 @@ export function Dashboard({ username, onLogout }: DashboardProps) {
               </div>
             </div>
           </header>
-          {selectedView === "cves" || selectedView === "images" ? (
+          {selectedView && VIEW_IDS.includes(selectedView) ? (
             <Suspense fallback={<div className="flex h-[60vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
-              {selectedView === "cves"
-                ? <CveView cluster={selectedCluster} namespace={searchParams.get("namespace") || undefined} onOpenReport={handleOpenReport} />
-                : <ImagesView cluster={selectedCluster} namespace={searchParams.get("namespace") || undefined} onOpenReport={handleOpenReport} />}
+              {selectedView === "cves" && <CveView cluster={selectedCluster} namespace={searchParams.get("namespace") || undefined} onOpenReport={handleOpenReport} />}
+              {selectedView === "images" && <ImagesView cluster={selectedCluster} namespace={searchParams.get("namespace") || undefined} onOpenReport={handleOpenReport} />}
+              {selectedView === "fixfirst" && <FixFirstView cluster={selectedCluster} namespace={searchParams.get("namespace") || undefined} onOpenReport={handleOpenReport} />}
+              {selectedView === "posture" && <PostureView cluster={selectedCluster} namespace={searchParams.get("namespace") || undefined} />}
             </Suspense>
           ) : selectedType ? (
             <ReportsList

@@ -377,6 +377,12 @@ func buildPaths(cluster string, snapshot *kubernetes.Snapshot, wl *kubernetes.Wo
 		commonFixes = append(commonFixes, PathFix{Key: "sso:" + wl.Key(), Action: fmt.Sprintf("Put %s behind SSO, or restrict who can reach it (IP allow-list, VPN)", wl.Key())})
 	}
 	exploitF := found[0].factor
+	origin := map[string]string{
+		kubernetes.ExposureInternet:      "Internet",
+		kubernetes.ExposureInternetGated: "Internet (SSO)",
+		kubernetes.ExposureLAN:           "LAN/VPN",
+		kubernetes.ExposureNode:          "LAN (node port)",
+	}[wl.Exposure]
 	var paths []AttackPath
 	add := func(kind, target, title string, impact float64, steps []PathStep, fixes []PathFix) {
 		score := round1(100 * entryF * exploitF * impact)
@@ -389,7 +395,7 @@ func buildPaths(cluster string, snapshot *kubernetes.Snapshot, wl *kubernetes.Wo
 
 	// Data: the workload is a crown jewel or mounts a crown jewel's volume.
 	if jewels[wl.Key()] {
-		add("data", wl.Key(), fmt.Sprintf("Internet → %s, a crown jewel", wl.Key()), 1.0,
+		add("data", wl.Key(), fmt.Sprintf("%s → %s, a crown jewel", origin, wl.Key()), 1.0,
 			[]PathStep{{Kind: "data", Node: wl.Key(), Detail: "Crown jewel: its data and volumes", Evidence: wl.Volumes}}, nil)
 	}
 	for _, jewelKey := range sortedSet(jewels) {
@@ -415,11 +421,11 @@ func buildPaths(cluster string, snapshot *kubernetes.Snapshot, wl *kubernetes.Wo
 				steps[0].Detail += " (the network path is blocked, so they only help elsewhere)"
 			}
 			steps = append(steps, PathStep{Kind: "data", Node: jewelKey, Detail: "Crown jewel: log in with the stolen credentials"})
-			add("credential", jewelKey, fmt.Sprintf("Internet → %s → credentials for %s", wl.Key(), jewelKey), impact, steps, fixes)
+			add("credential", jewelKey, fmt.Sprintf("%s → %s → credentials for %s", origin, wl.Key(), jewelKey), impact, steps, fixes)
 			continue
 		}
 		if connect {
-			add("lateral", jewelKey, fmt.Sprintf("Internet → %s → network access to %s", wl.Key(), jewelKey), 0.35,
+			add("lateral", jewelKey, fmt.Sprintf("%s → %s → network access to %s", origin, wl.Key(), jewelKey), 0.35,
 				[]PathStep{lateral, {Kind: "data", Node: jewelKey, Detail: "Crown jewel: reachable, still needs its own weakness or credentials"}},
 				[]PathFix{lateralFix})
 		}
@@ -436,7 +442,7 @@ func buildPaths(cluster string, snapshot *kubernetes.Snapshot, wl *kubernetes.Wo
 		}
 		if impact > 0 {
 			sort.Strings(best)
-			add("cluster", "cluster", fmt.Sprintf("Internet → %s → its service account token → the cluster", wl.Key()), impact,
+			add("cluster", "cluster", fmt.Sprintf("%s → %s → its service account token → the cluster", origin, wl.Key()), impact,
 				[]PathStep{{Kind: "cluster", Node: wl.Namespace + "/" + wl.ServiceAccount, Detail: "Service account token mounted with dangerous RBAC", Evidence: best}},
 				[]PathFix{{Key: "rbac:" + wl.Key(), Action: fmt.Sprintf("Trim the RBAC of %s/%s or set automountServiceAccountToken: false", wl.Namespace, wl.ServiceAccount)}})
 		}
@@ -461,7 +467,7 @@ func buildPaths(cluster string, snapshot *kubernetes.Snapshot, wl *kubernetes.Wo
 		}
 	}
 	if len(host) > 0 {
-		add("node", "node", fmt.Sprintf("Internet → %s → the node", wl.Key()), 0.9,
+		add("node", "node", fmt.Sprintf("%s → %s → the node", origin, wl.Key()), 0.9,
 			[]PathStep{{Kind: "node", Node: "node", Detail: "Container escape to the host is a configuration away", Evidence: host}},
 			[]PathFix{{Key: "host:" + wl.Key(), Action: fmt.Sprintf("Remove privileged mode, host namespaces and sensitive hostPath mounts from %s", wl.Key())}})
 	}
@@ -482,7 +488,7 @@ func buildPaths(cluster string, snapshot *kubernetes.Snapshot, wl *kubernetes.Wo
 		if len(evidence) > 12 {
 			evidence = append(append([]string(nil), evidence[:12]...), fmt.Sprintf("+%d more", len(reachable)-12))
 		}
-		add("reach", "cluster", fmt.Sprintf("Internet → %s → lateral movement to %d workloads", wl.Key(), len(reachable)), 0.4,
+		add("reach", "cluster", fmt.Sprintf("%s → %s → lateral movement to %d workloads", origin, wl.Key(), len(reachable)), 0.4,
 			[]PathStep{{Kind: "reach", Node: wl.Key(), Detail: fmt.Sprintf("NetworkPolicies let it connect to %d other workloads", len(reachable)), Evidence: evidence}},
 			[]PathFix{{Key: "egress:" + wl.Key(), Action: fmt.Sprintf("Add an egress NetworkPolicy for %s that allows only what it needs", wl.Key())}})
 	}

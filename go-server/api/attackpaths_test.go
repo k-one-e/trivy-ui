@@ -39,6 +39,9 @@ func TestBuildPathsFindsSharedCredentialsAndRespectsPolicies(t *testing.T) {
 		t.Fatalf("no credential path in %+v", paths)
 	}
 	// open internet 1.0 x critical 0.7 x credentials with a network path 0.9
+	if !strings.HasPrefix(credential.Title, "Internet → default/immich") {
+		t.Errorf("title = %q", credential.Title)
+	}
 	if credential.Score != 63 || credential.Severity != "critical" {
 		t.Errorf("score %.1f %s", credential.Score, credential.Severity)
 	}

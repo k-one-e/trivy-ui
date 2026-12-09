@@ -134,6 +134,21 @@ view ranks those fixes by how many paths they remove. NetworkPolicies are
 evaluated per workload (pod selector, namespace selector, ipBlocks against
 `POD_CIDR`), ignoring ports.
 
+### Runtime alerts
+
+With `ALERT_RECEIVER_ADDR` (e.g. `:9093`) trivy-ui accepts alerts in the
+Alertmanager format (`POST /api/v2/alerts`) on a separate listener that is not
+behind the Ingress; Kubescape's node-agent sends its runtime-detection alerts
+there (`nodeAgent.config.alertManagerExporterUrls`). Restrict that port to the
+node-agent with a NetworkPolicy: the receiver has no authentication.
+
+The **Runtime** view groups the alerts of the last 24 h / 7 / 30 days by
+workload and rule. An attack path whose entry workload raised a Medium or
+worse alert in the last 24 h is marked *active*, gets a runtime step and its
+score ×1.5. High and Critical alerts go to Telegram when `TELEGRAM_BOT_TOKEN`
+and `TELEGRAM_CHAT_ID` are set (once per workload and rule per 6 h). Alerts
+are kept 30 days (at most 5000) in `DATA_PATH/runtime-alerts.json`.
+
 ### Accepted risks
 
 With `ACCEPTED_RISKS_FILE` (same format as a security digest's

@@ -136,6 +136,8 @@ docker run -d \
 | `CROWN_JEWELS` | Comma-separated `namespace/workload` that matter most (attack paths end there) | _(unset)_ |
 | `GATED_MIDDLEWARES` | Substrings of middleware names that mean "authentication in front" (Traefik `router.middlewares`, IngressRoute middlewares) | `authelia,oauth2-proxy,forward-auth,basic-auth,auth` |
 | `LAN_ONLY_MIDDLEWARES` | Substrings of middleware names that mean "IP allow-list" (LAN/VPN only) | `lan-only,ipallowlist,ip-allowlist,ipwhitelist,ip-whitelist` |
+| `ALERT_RECEIVER_ADDR` | Listen address of the Alertmanager-compatible runtime alert receiver (no auth: restrict with a NetworkPolicy) | _(off)_ |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | Send High/Critical runtime alerts to Telegram | _(off)_ |
 | `POD_CIDR` | Pod network, for NetworkPolicy ipBlocks in attack paths | `10.42.0.0/16` |
 | `LOCAL_IMAGES` | Comma-separated repository names built locally (Fix first suggests a rebuild instead of a registry lookup) | _(unset)_ |
 

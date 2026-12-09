@@ -152,6 +152,20 @@ func (r *Router) Setup(staticPath string) {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	})
+	for path, handle := range map[string]func(http.ResponseWriter, *http.Request){
+		"/api/v1/fixfirst":        r.handler.GetFixFirst,
+		"/api/v1/posture":         r.handler.GetPosture,
+		"/api/v1/insights/status": r.handler.GetInsightsStatus,
+	} {
+		handle := handle
+		r.mux.HandleFunc(path, func(w http.ResponseWriter, req *http.Request) {
+			if req.Method == http.MethodGet || req.Method == http.MethodOptions {
+				handle(w, req)
+			} else {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			}
+		})
+	}
 	r.mux.HandleFunc("/api/v1/images", func(w http.ResponseWriter, req *http.Request) {
 		if req.Method == http.MethodGet || req.Method == http.MethodOptions {
 			r.handler.GetImages(w, req)

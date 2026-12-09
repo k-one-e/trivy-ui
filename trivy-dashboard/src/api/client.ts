@@ -125,6 +125,12 @@ export interface FamilyTotals {
   fixable_medium: number
   fixable_low: number
   fixable_unknown: number
+  // Findings left out above because they are accepted risks (vulnerabilities only).
+  accepted_critical?: number
+  accepted_high?: number
+  accepted_medium?: number
+  accepted_low?: number
+  accepted_unknown?: number
 }
 
 export interface FamilyOverview {
@@ -200,6 +206,12 @@ export interface TrendRecord {
   unknown?: number
   fixable_critical?: number
   fixable_high?: number
+  // Accepted risks included in the counts above; only on records with accepted_recorded.
+  accepted_recorded?: boolean
+  accepted_critical?: number
+  accepted_high?: number
+  accepted_medium?: number
+  accepted_fixable?: number
 }
 
 export type ReportSort = "" | "severity" | "fixable" | "scanned"
@@ -215,6 +227,26 @@ export interface VulnerabilityOccurrence {
   package: string
   installed: string
   fixed?: string
+  exposure?: Exposure
+  relevancy?: "loaded" | "not_loaded"
+  score: number
+  priority: Priority
+  accepted?: Acceptance
+}
+
+export type Priority = "P1" | "P2" | "P3" | "P4"
+export type Exposure = "internet" | "node" | "cluster" | "none"
+
+export interface Acceptance {
+  reason: string
+  expires: string
+  rule: string
+}
+
+export interface RiskFactor {
+  factor: "base" | "exploit" | "exposure" | "fixable" | "runtime" | "floor"
+  multiplier: number
+  reason: string
 }
 
 export interface VulnerabilityEntry {
@@ -226,6 +258,14 @@ export interface VulnerabilityEntry {
   images: number
   packages: string[]
   occurrences: VulnerabilityOccurrence[]
+  score: number
+  priority: Priority
+  factors: RiskFactor[]
+  kev?: boolean
+  kev_since?: string
+  epss?: number
+  accepted?: Acceptance
+  accepted_occurrences?: number
 }
 
 export interface VulnerabilityList {
@@ -256,6 +296,127 @@ export interface ViewFilter {
   search?: string
   severity?: string
   fixable?: boolean
+  priority?: string
+  showAccepted?: boolean
+  sort?: "risk" | "severity"
+}
+
+export interface ImageWorkloadRef {
+  cluster: string
+  namespace: string
+  kind?: string
+  name: string
+  report: ReportRef
+}
+
+export interface TagAdvice {
+  checked_at?: string
+  error?: string
+  local?: boolean
+  newer?: string
+  newer_major?: string
+  rebuilt?: boolean
+  pinned?: boolean
+}
+
+export interface PackageFix {
+  package: string
+  installed: string
+  fixed: string[]
+  ids: string[]
+  critical: number
+  high: number
+  medium: number
+  low: number
+  risk: number
+  kev?: number
+}
+
+export interface FixPlan {
+  image: string
+  registry?: string
+  repository: string
+  tag?: string
+  digest?: string
+  workloads: ImageWorkloadRef[]
+  critical: number
+  high: number
+  fixable_critical: number
+  fixable_high: number
+  fixable_kev?: number
+  fixable_p1: number
+  fixable_p2: number
+  fixable_p3: number
+  removable_risk: number
+  total_risk: number
+  top_priority?: Priority
+  packages: PackageFix[]
+  advice: TagAdvice
+  action: "rebuild" | "update" | "repull" | "repin" | "upstream"
+  accepted?: number
+}
+
+export interface FeedStatus {
+  kev_entries: number
+  kev_version?: string
+  kev_loaded?: string
+  epss_entries: number
+  epss_version?: string
+  epss_loaded?: string
+}
+
+export interface FixFirstList {
+  items: FixPlan[]
+  total: number
+  without_fix: number
+  low_risk_only: number
+  indexed: boolean
+  feeds: FeedStatus
+}
+
+export interface PosturePath {
+  failed?: string
+  fix?: string
+  fix_value?: string
+}
+
+export interface PostureObjectFinding {
+  cluster: string
+  kind: string
+  namespace: string
+  name: string
+  reported_at?: string
+  paths?: PosturePath[]
+  accepted?: Acceptance
+}
+
+export interface PostureControl {
+  id: string
+  name: string
+  severity: string
+  score_factor: number
+  objects: PostureObjectFinding[]
+  accepted?: number
+}
+
+export interface PostureList {
+  available: boolean
+  total: number
+  items: PostureControl[]
+}
+
+export interface AcceptedRule {
+  id: string
+  scope: string
+  expires: string
+  reason: string
+}
+
+export interface InsightsStatus {
+  feeds: FeedStatus
+  accepted_rules: AcceptedRule[]
+  kubescape: boolean
+  exposure: boolean
 }
 
 function viewQuery(filter: ViewFilter): string {
@@ -265,6 +426,9 @@ function viewQuery(filter: ViewFilter): string {
   if (filter.search) params.set("search", filter.search)
   if (filter.severity) params.set("severity", filter.severity)
   if (filter.fixable) params.set("fixable", "true")
+  if (filter.priority) params.set("priority", filter.priority)
+  if (filter.showAccepted) params.set("accepted", "show")
+  if (filter.sort) params.set("sort", filter.sort)
   const query = params.toString()
   return query ? `?${query}` : ""
 }
@@ -482,4 +646,13 @@ export const api = {
 
   getImages: (filter: ViewFilter, signal?: AbortSignal): Promise<{ total: number; items: ImageEntry[] }> =>
     fetchApi<{ total: number; items: ImageEntry[] }>(`/api/v1/images${viewQuery(filter)}`, signal),
+
+  getFixFirst: (filter: ViewFilter, signal?: AbortSignal): Promise<FixFirstList> =>
+    fetchApi<FixFirstList>(`/api/v1/fixfirst${viewQuery(filter)}`, signal),
+
+  getPosture: (filter: ViewFilter, signal?: AbortSignal): Promise<PostureList> =>
+    fetchApi<PostureList>(`/api/v1/posture${viewQuery(filter)}`, signal),
+
+  getInsightsStatus: (signal?: AbortSignal): Promise<InsightsStatus> =>
+    fetchApi<InsightsStatus>("/api/v1/insights/status", signal),
 }

@@ -87,15 +87,17 @@ func (h *Handler) emptyOverview() *ClusterOverview {
 }
 
 func (h *Handler) getOverviewForScopeCached(clusterFilter string, scope auth.AccessSnapshot) *ClusterOverview {
+	now := time.Now()
 	// Unknown clusters cannot contain reports; skip both the O(N) scan and any
 	// memo insertion so unvalidated query params never grow the cache.
 	if clusterFilter != "" && h.clusterReg.Get(clusterFilter) == nil {
 		return h.emptyOverview()
 	}
 
-	key := fmt.Sprintf("%s\x00%s\x00%d\x00%d", clusterFilter, scope.Fingerprint, getTypeVersion("", ""), workloadGeneration(h.clusterReg))
+	// Accepted risks change with the file and expire by date.
+	key := fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%d\x00%s", clusterFilter, scope.Fingerprint, getTypeVersion("", ""), workloadGeneration(h.clusterReg),
+		GetAcceptedRisks().Revision(), now.Format("2006-01-02"))
 	versionAtStart := getTypeVersion("", "")
-	now := time.Now()
 	overviewMemo.mu.Lock()
 	entry, ok := overviewMemo.entries[key]
 	if ok && now.After(entry.expiresAt) {
@@ -161,7 +163,7 @@ func (h *Handler) getOverviewForScopeCached(clusterFilter string, scope auth.Acc
 func (h *Handler) getOverviewForScope(clusterFilter string, scope auth.AccessSnapshot) *ClusterOverview {
 	overview := aggregateOverview(h.reportSummaries(), func(report Report) bool {
 		return (clusterFilter == "" || report.Cluster == clusterFilter) && scope.CanRead(report.Cluster, report.Namespace)
-	}, registryWorkloadResolver(h.clusterReg))
+	}, registryWorkloadResolver(h.clusterReg), GetAcceptedRisks())
 	if clusterFilter == "" {
 		overview.VulnerableNamespaces = []NamespaceSummary{}
 	} else {
@@ -200,6 +202,11 @@ func (h *Handler) getTrendsForScope(cluster string, days int, scope auth.AccessS
 		aggregate.Unknown += record.Unknown
 		aggregate.FixableCritical += record.FixableCritical
 		aggregate.FixableHigh += record.FixableHigh
+		aggregate.AcceptedRecorded = record.AcceptedRecorded
+		aggregate.AcceptedCritical += record.AcceptedCritical
+		aggregate.AcceptedHigh += record.AcceptedHigh
+		aggregate.AcceptedMedium += record.AcceptedMedium
+		aggregate.AcceptedFixable += record.AcceptedFixable
 		aggregates[key] = aggregate
 	}
 	for _, record := range records {

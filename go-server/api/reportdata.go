@@ -1,6 +1,9 @@
 package api
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Accessors for the untyped report data (map[string]interface{}) kept in
 // the cache. Everything that reads summaries goes through these helpers.
@@ -153,6 +156,10 @@ func reportImage(report Report) (image, digest string) {
 	registry, _ := body["registry"].(map[string]interface{})
 	repository, _ := artifact["repository"].(string)
 	tag, _ := artifact["tag"].(string)
+	// For "repo:tag@sha256:..." the operator stores "repo:tag" as the tag.
+	if i := strings.LastIndex(tag, ":"); i >= 0 {
+		tag = tag[i+1:]
+	}
 	digest, _ = artifact["digest"].(string)
 	server, _ := registry["server"].(string)
 	if repository == "" {

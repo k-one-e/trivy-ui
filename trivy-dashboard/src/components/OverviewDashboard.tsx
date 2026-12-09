@@ -57,6 +57,19 @@ const SEVERITY_TILES = [
   { key: "unknown", label: "Unknown", icon: HelpCircle, color: "text-slate-500", bg: "bg-slate-500/10 border-slate-500/20" },
 ] as const
 
+// Without accepted risks: only records that recorded the accepted part, so
+// the line does not drop where recording started.
+function withoutAccepted(records: TrendRecord[]): TrendRecord[] {
+  return records.filter((r) => r.accepted_recorded).map((r) => ({
+    ...r,
+    critical: r.critical - (r.accepted_critical ?? 0),
+    high: r.high - (r.accepted_high ?? 0),
+    medium: r.medium - (r.accepted_medium ?? 0),
+    fixable_critical: (r.fixable_critical ?? 0) + (r.fixable_high ?? 0) - (r.accepted_fixable ?? 0),
+    fixable_high: 0,
+  }))
+}
+
 // Downsample hourly points: hourly for a week, one point per day beyond.
 function trendPoints(records: TrendRecord[], days: number) {
   const points = days <= 7 ? records : Object.values(
@@ -124,7 +137,12 @@ function OverviewDashboardInternal({ selectedCluster, onSelectNamespace, onSelec
   }, [selectedCluster, retryCount, days])
 
   const trend = useMemo(() => vulnerabilityTrend(trends), [trends])
-  const chartData = useMemo(() => trendPoints(trend.records, days), [trend, days])
+  const [excludeAccepted, setExcludeAccepted] = useState(false)
+  const canExcludeAccepted = !trend.legacy && trend.records.some((r) => r.accepted_recorded)
+  const chartData = useMemo(
+    () => trendPoints(excludeAccepted && canExcludeAccepted ? withoutAccepted(trend.records) : trend.records, days),
+    [trend, days, excludeAccepted, canExcludeAccepted],
+  )
 
 	if (loading && !data) {
 		return (
@@ -169,6 +187,7 @@ function OverviewDashboardInternal({ selectedCluster, onSelectNamespace, onSelec
                 <>
                   <button onClick={() => onSelectView("cves")} className="font-medium text-primary hover:underline">By CVE →</button>
                   <button onClick={() => onSelectView("images")} className="font-medium text-primary hover:underline">By image →</button>
+                  <button onClick={() => onSelectView("fixfirst")} className="font-medium text-primary hover:underline">Fix first →</button>
                 </>
               )}
             </div>
@@ -185,6 +204,7 @@ function OverviewDashboardInternal({ selectedCluster, onSelectNamespace, onSelec
             {SEVERITY_TILES.map((sev) => {
               const count = vulns[sev.key]
               const fixableCount = vulns[`fixable_${sev.key}` as const]
+              const acceptedCount = vulns[`accepted_${sev.key}` as const] ?? 0
               return (
                 <div key={sev.key} className={`p-4 rounded-2xl border ${sev.bg} flex items-start justify-between shadow-xs`}>
                   <div>
@@ -193,6 +213,11 @@ function OverviewDashboardInternal({ selectedCluster, onSelectNamespace, onSelec
                     <p className="text-xs text-muted-foreground mt-0.5" title="Findings with a fixed version available">
                       {fixableCount.toLocaleString()} fixable
                     </p>
+                    {acceptedCount > 0 && (
+                      <p className="text-xs text-sky-700 dark:text-sky-300" title="Accepted risks (security digest accepted-risks.txt), not counted above">
+                        +{acceptedCount.toLocaleString()} accepted
+                      </p>
+                    )}
                   </div>
                   <sev.icon className={`h-5 w-5 ${sev.color}`} aria-hidden="true" />
                 </div>
@@ -265,10 +290,17 @@ function OverviewDashboardInternal({ selectedCluster, onSelectNamespace, onSelec
               <p className="text-xs text-muted-foreground">
                 {trend.legacy
                   ? "Older data: all report types added up"
-                  : "Critical, High and Medium findings; dashed: Critical + High with a fix"}
+                  : `Critical, High and Medium findings${excludeAccepted && canExcludeAccepted ? " without accepted risks" : " incl. accepted risks"}; dashed: Critical + High with a fix`}
               </p>
             </div>
             <div className="flex gap-1" role="group" aria-label="Trend range">
+              {canExcludeAccepted && (
+                <Button size="sm" variant={excludeAccepted ? "default" : "outline"} className="h-7 px-2.5 text-xs mr-2" aria-pressed={excludeAccepted}
+                  title="Only samples that recorded accepted risks are shown in this mode"
+                  onClick={() => setExcludeAccepted((value) => !value)}>
+                  Excl. accepted
+                </Button>
+              )}
               {TREND_RANGES.map((range) => (
                 <Button
                   key={range}

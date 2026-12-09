@@ -88,16 +88,22 @@ func (h *Handler) vulnerabilityReports(scope viewScope) ([]Report, []kubernetes.
 }
 
 type VulnerabilityOccurrence struct {
-	Cluster      string `json:"cluster"`
-	Namespace    string `json:"namespace"`
-	Workload     string `json:"workload"`
-	WorkloadKind string `json:"workload_kind,omitempty"`
-	Report       string `json:"report"`
-	ReportType   string `json:"report_type"`
-	Image        string `json:"image,omitempty"`
-	Package      string `json:"package"`
-	Installed    string `json:"installed"`
-	Fixed        string `json:"fixed,omitempty"`
+	Cluster      string      `json:"cluster"`
+	Namespace    string      `json:"namespace"`
+	Workload     string      `json:"workload"`
+	WorkloadKind string      `json:"workload_kind,omitempty"`
+	Report       string      `json:"report"`
+	ReportType   string      `json:"report_type"`
+	Image        string      `json:"image,omitempty"`
+	Package      string      `json:"package"`
+	Installed    string      `json:"installed"`
+	Fixed        string      `json:"fixed,omitempty"`
+	Exposure     string      `json:"exposure,omitempty"`
+	Relevancy    string      `json:"relevancy,omitempty"`
+	Score        float64     `json:"score"`
+	Priority     string      `json:"priority"`
+	Accepted     *Acceptance `json:"accepted,omitempty"`
+	factors      []RiskFactor
 }
 
 type VulnerabilityEntry struct {
@@ -109,6 +115,18 @@ type VulnerabilityEntry struct {
 	Images      int                       `json:"images"`
 	Packages    []string                  `json:"packages"`
 	Occurrences []VulnerabilityOccurrence `json:"occurrences"`
+	// Risk of the highest-scoring occurrence that is not accepted (of all
+	// occurrences when every one is accepted).
+	Score    float64      `json:"score"`
+	Priority string       `json:"priority"`
+	Factors  []RiskFactor `json:"factors"`
+	KEV      bool         `json:"kev,omitempty"`
+	KEVSince string       `json:"kev_since,omitempty"`
+	EPSS     *float64     `json:"epss,omitempty"`
+	// Set when every occurrence is accepted.
+	Accepted *Acceptance `json:"accepted,omitempty"`
+	// Occurrences left out because they are accepted (accepted=hide).
+	AcceptedOccurrences int `json:"accepted_occurrences,omitempty"`
 }
 
 // GetVulnerabilities handles GET /api/v1/vulnerabilities: every distinct
@@ -124,6 +142,13 @@ func (h *Handler) GetVulnerabilities(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	onlyFixable := query.Get("fixable") == "true"
+	priorities := map[string]bool{}
+	for value := range parseList(query.Get("priority")) {
+		priorities[strings.ToUpper(value)] = true
+	}
+	showAccepted := query.Get("accepted") == "show"
+	sortBySeverity := query.Get("sort") == "severity"
+	accepted := GetAcceptedRisks()
 	limit := 500
 	if raw := query.Get("limit"); raw != "" {
 		if value, err := strconv.Atoi(raw); err == nil && value > 0 {
@@ -145,8 +170,15 @@ func (h *Handler) GetVulnerabilities(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		indexed = true
-		image, _ := reportImage(report)
+		image, digest := reportImage(report)
 		workload := workloads[i]
+		exposureIndex, kubescape := clusterIndexes(h.clusterReg, report.Cluster)
+		exposure := exposureIndex.Of(report.Namespace, workload.Name)
+		container := reportContainer(report)
+		if digest == "" {
+			digest = exposureIndex.RunningDigest(report.Namespace, workload.Name, container)
+		}
+		scope := acceptanceScope(report.Namespace, workload.Name)
 		for _, raw := range findings {
 			finding, ok := raw.([]interface{})
 			if !ok {
@@ -171,6 +203,15 @@ func (h *Handler) GetVulnerabilities(w http.ResponseWriter, r *http.Request) {
 				Installed: findingField(finding, kubernetes.FindingInstalled),
 				Fixed:     findingField(finding, kubernetes.FindingFixed),
 			}
+			occurrence.Exposure = exposure
+			occurrence.Relevancy = kubescape.Relevancy(report.Namespace, workload.Name, container, digest, id)
+			risk := findingRisk(id, severity, occurrence.Fixed != "", exposure, occurrence.Relevancy)
+			occurrence.Score, occurrence.Priority, occurrence.factors = risk.Score, risk.Priority, risk.Factors
+			occurrence.Accepted = accepted.Match(id, scope)
+			if occurrence.Accepted != nil && !showAccepted {
+				entry.AcceptedOccurrences++
+				continue
+			}
 			if occurrence.Fixed != "" {
 				entry.Fixable = true
 			}
@@ -181,8 +222,29 @@ func (h *Handler) GetVulnerabilities(w http.ResponseWriter, r *http.Request) {
 	}
 
 	items := make([]VulnerabilityEntry, 0, len(entries))
+	feeds := GetExploitFeeds()
 	for id, entry := range entries {
+		if len(entry.Occurrences) == 0 {
+			continue
+		}
 		if len(severities) > 0 && !severities[entry.Severity] {
+			continue
+		}
+		if kev, listed, _ := feeds.KEV(id); listed {
+			entry.KEV, entry.KEVSince = true, kev.DateAdded
+		}
+		if score, ok := feeds.EPSS(id); ok {
+			entry.EPSS = &score
+		}
+		entry.Accepted = entry.Occurrences[0].Accepted
+		for _, occurrence := range entry.Occurrences {
+			if occurrence.Accepted == nil {
+				entry.Accepted = nil
+				break
+			}
+		}
+		setEntryRisk(entry)
+		if len(priorities) > 0 && !priorities[entry.Priority] {
 			continue
 		}
 		if onlyFixable && !entry.Fixable {
@@ -203,12 +265,21 @@ func (h *Handler) GetVulnerabilities(w http.ResponseWriter, r *http.Request) {
 		entry.Images = len(imageSets[id])
 		sort.Slice(entry.Occurrences, func(i, j int) bool {
 			a, b := entry.Occurrences[i], entry.Occurrences[j]
+			if a.Score != b.Score {
+				return a.Score > b.Score
+			}
 			return a.Cluster+"/"+a.Namespace+"/"+a.Workload+"/"+a.Package < b.Cluster+"/"+b.Namespace+"/"+b.Workload+"/"+b.Package
 		})
 		items = append(items, *entry)
 	}
 	sort.Slice(items, func(i, j int) bool {
 		a, b := items[i], items[j]
+		if (a.Accepted == nil) != (b.Accepted == nil) {
+			return a.Accepted == nil
+		}
+		if !sortBySeverity && a.Score != b.Score {
+			return a.Score > b.Score
+		}
 		if severityRank[a.Severity] != severityRank[b.Severity] {
 			return severityRank[a.Severity] < severityRank[b.Severity]
 		}
@@ -339,4 +410,20 @@ func imageMatches(entry *ImageEntry, search string) bool {
 		}
 	}
 	return false
+}
+
+// setEntryRisk gives an entry the risk of its highest-scoring occurrence that
+// is not accepted, or of all occurrences when every one is accepted.
+func setEntryRisk(entry *VulnerabilityEntry) {
+	var best *VulnerabilityOccurrence
+	for i := range entry.Occurrences {
+		occurrence := &entry.Occurrences[i]
+		if best == nil || (best.Accepted != nil && occurrence.Accepted == nil) ||
+			((best.Accepted == nil) == (occurrence.Accepted == nil) && occurrence.Score > best.Score) {
+			best = occurrence
+		}
+	}
+	if best != nil {
+		entry.Score, entry.Priority, entry.Factors = best.Score, best.Priority, best.factors
+	}
 }

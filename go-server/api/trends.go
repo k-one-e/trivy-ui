@@ -37,7 +37,7 @@ func (c *Cache) recordTrend() {
 		}
 		client.mu.RUnlock()
 	}
-	for _, record := range vulnerabilityTrendRecords(c.ReportSummaries(), registryWorkloadResolver(GetDefaultRegistry()), scopes) {
+	for _, record := range vulnerabilityTrendRecords(c.ReportSummaries(), registryWorkloadResolver(GetDefaultRegistry()), scopes, GetAcceptedRisks()) {
 		record.Timestamp = now
 		records = append(records, record)
 	}
@@ -215,7 +215,9 @@ const TrendKindVulnerabilities = "vulnerabilities"
 // vulnerabilityTrendRecords counts vulnerability reports (retired ReplicaSets
 // excluded) for the whole fleet, every cluster and every namespace scope.
 // scopes lists clusters and namespaces that get a record even when empty.
-func vulnerabilityTrendRecords(reports []Report, resolve workloadResolverFunc, scopes map[string]map[string]struct{}) []TrendRecord {
+// The counts include accepted risks, which are recorded separately as well,
+// so the history stays comparable when the accepted risks change.
+func vulnerabilityTrendRecords(reports []Report, resolve workloadResolverFunc, scopes map[string]map[string]struct{}, accepted *AcceptedRisks) []TrendRecord {
 	type scope struct{ cluster, namespace string }
 	totals := map[scope]*TrendRecord{{}: {}}
 	ensure := func(key scope) *TrendRecord {
@@ -231,9 +233,14 @@ func vulnerabilityTrendRecords(reports []Report, resolve workloadResolverFunc, s
 		}
 	}
 	for _, report := range reports {
-		if reportFamily(report.Type) != familyVulnerabilities || resolve(report).Retired {
+		if reportFamily(report.Type) != familyVulnerabilities {
 			continue
 		}
+		workload := resolve(report)
+		if workload.Retired {
+			continue
+		}
+		acceptedHere := acceptedCounts(report, workload.Name, accepted)
 		namespace := report.Namespace
 		if namespace == "" {
 			namespace = auth.ClusterScopedNamespace
@@ -248,11 +255,16 @@ func vulnerabilityTrendRecords(reports []Report, resolve workloadResolverFunc, s
 			record.Unknown += counts.unknown
 			record.FixableCritical += counts.fixableCritical
 			record.FixableHigh += counts.fixableHigh
+			record.AcceptedCritical += acceptedHere.critical
+			record.AcceptedHigh += acceptedHere.high
+			record.AcceptedMedium += acceptedHere.medium
+			record.AcceptedFixable += acceptedHere.fixableCritical + acceptedHere.fixableHigh
 		}
 	}
 	records := make([]TrendRecord, 0, len(totals))
 	for _, record := range totals {
 		record.Kind = TrendKindVulnerabilities
+		record.AcceptedRecorded = true
 		records = append(records, *record)
 	}
 	return records
@@ -272,4 +284,11 @@ type TrendRecord struct {
 	Unknown         int    `json:"unknown,omitempty"`
 	FixableCritical int    `json:"fixable_critical,omitempty"`
 	FixableHigh     int    `json:"fixable_high,omitempty"`
+	// Accepted risks included in the counts above (Critical, High, Medium,
+	// fixable Critical + High). Records before AcceptedRecorded have none.
+	AcceptedRecorded bool `json:"accepted_recorded,omitempty"`
+	AcceptedCritical int  `json:"accepted_critical,omitempty"`
+	AcceptedHigh     int  `json:"accepted_high,omitempty"`
+	AcceptedMedium   int  `json:"accepted_medium,omitempty"`
+	AcceptedFixable  int  `json:"accepted_fixable,omitempty"`
 }

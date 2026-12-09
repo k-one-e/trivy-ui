@@ -20,7 +20,10 @@ Every response includes an `X-Request-ID` header for tracing and correlation in 
 | `GET` | `/api/v1/reports` | List reports matching filter criteria (paginated) | Public / Scoped |
 | `GET` | `/api/v1/reports/{cluster}/{type}/{namespace}/{name}` | Get complete report details (on-demand K8s query) | Public / Scoped |
 | `GET` | `/api/v1/overview` | Totals per family of findings, top workloads, namespaces (see below) | Public / Scoped |
-| `GET` | `/api/v1/vulnerabilities` | Distinct vulnerabilities with affected workloads/images (`cluster`, `namespace`, `search`, `severity`, `fixable`, `limit`) | Public / Scoped |
+| `GET` | `/api/v1/vulnerabilities` | Distinct vulnerabilities with affected workloads/images, risk score, priority and factors (`cluster`, `namespace`, `search`, `severity`, `fixable`, `priority=P1,P2`, `sort=risk\|severity`, `accepted=show`, `limit`) | Public / Scoped |
+| `GET` | `/api/v1/fixfirst` | Per image: removable risk, package upgrades, registry advice (`cluster`, `namespace`, `accepted=show`) | Public / Scoped |
+| `GET` | `/api/v1/posture` | Kubescape failed controls with their objects (`cluster`, `namespace`, `severity`, `search`, `accepted=show`) | Public / Scoped |
+| `GET` | `/api/v1/insights/status` | Loaded KEV/EPSS feeds, accepted-risk rules, whether exposure and Kubescape data are available | Public / Scoped |
 | `GET` | `/api/v1/images` | Vulnerability counts per image and the workloads running it (`cluster`, `namespace`, `search`) | Public / Scoped |
 | `GET` | `/api/v1/rescan` | Whether the current user may rescan, and rescans in progress | Public / Scoped |
 | `POST` | `/api/v1/reports/{cluster}/{type}/{namespace}/{name}/rescan` | Rescan one report (`ENABLE_RESCAN`) | Rescan groups |

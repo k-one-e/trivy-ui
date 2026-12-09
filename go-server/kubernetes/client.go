@@ -27,6 +27,8 @@ type Client struct {
 	config    *rest.Config
 	informer  *ReportInformerManager
 	workloads *WorkloadResolver
+	exposure  *ExposureIndex
+	kubescape *KubescapeIndex
 }
 
 // ClientConfig holds configuration for K8s client
@@ -412,6 +414,8 @@ func (c *Client) StartInformerWithRegistry(clusterName string, cacheUpdater Cach
 	}
 	c.informer = NewReportInformerManagerWithRegistry(c, clusterName, cacheUpdater, registry)
 	c.StartWorkloadResolver(clusterName)
+	c.StartExposureIndex(clusterName)
+	c.StartKubescapeIndex(clusterName)
 	return c.informer.Start()
 }
 
@@ -430,6 +434,14 @@ func (c *Client) StopInformer() {
 	if c.workloads != nil {
 		c.workloads.Stop()
 		c.workloads = nil
+	}
+	if c.exposure != nil {
+		c.exposure.Stop()
+		c.exposure = nil
+	}
+	if c.kubescape != nil {
+		c.kubescape.Stop()
+		c.kubescape = nil
 	}
 }
 

@@ -92,14 +92,16 @@ func first(labels map[string]string, keys ...string) string {
 }
 
 func normalizeSeverity(raw string) string {
+	// Kubescape rules rate 1-10 (e.g. unexpected sensitive file access 5,
+	// crypto miner 10).
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "critical", "10", "9", "8":
+	case "critical", "10", "9":
 		return "critical"
-	case "high", "7", "6", "5":
+	case "high", "8", "7":
 		return "high"
-	case "medium", "warning", "4", "3":
+	case "medium", "warning", "6", "5", "4":
 		return "medium"
-	case "low", "info", "1", "2", "0":
+	case "low", "info", "3", "2", "1", "0":
 		return "low"
 	}
 	return "unknown"

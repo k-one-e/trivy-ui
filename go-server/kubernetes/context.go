@@ -16,11 +16,12 @@ import (
 
 // Exposure levels of a workload, most exposed first.
 const (
-	ExposureInternet = "internet" // an Ingress routes to it
-	ExposureNode     = "node"     // NodePort/LoadBalancer Service, hostNetwork or hostPort
-	ExposureCluster  = "cluster"  // only a ClusterIP Service
-	ExposureNone     = "none"     // no Service selects it
-	ExposureUnknown  = ""         // not collected (yet, or no permission)
+	ExposureInternet      = "internet"       // an Ingress without authentication in front routes to it
+	ExposureNode          = "node"           // NodePort/LoadBalancer Service, hostNetwork or hostPort
+	ExposureInternetGated = "internet_gated" // only Ingresses with an authentication middleware (SSO) route to it
+	ExposureCluster       = "cluster"        // only a ClusterIP Service
+	ExposureNone          = "none"           // no Service selects it
+	ExposureUnknown       = ""               // not collected (yet, or no permission)
 )
 
 const contextRefresh = 5 * time.Minute
@@ -41,6 +42,7 @@ type ExposureIndex struct {
 	exposure  map[string]string
 	digests   map[string]string
 	pinned    map[string]bool
+	snapshot  *Snapshot
 	ready     bool
 	stop      chan struct{}
 	stopOnce  sync.Once
@@ -120,6 +122,12 @@ func (x *ExposureIndex) collect(c *Client) error {
 		templates = append(templates, templateOf(d.Namespace, d.Name, d.Spec.Template))
 	}
 	exposure := computeExposure(templates, services.Items, ingresses.Items)
+	snapshot, err := collectSnapshot(ctx, c)
+	if err != nil {
+		return err
+	}
+	attachRoutes(ctx, c, snapshot, services.Items, ingresses.Items)
+	applyRouteExposure(exposure, snapshot)
 	pods, err := c.clientset.CoreV1().Pods(metav1.NamespaceAll).List(ctx, opts)
 	if err != nil {
 		return err
@@ -129,6 +137,7 @@ func (x *ExposureIndex) collect(c *Client) error {
 	x.exposure = exposure
 	x.digests = digests
 	x.pinned = pinned
+	x.snapshot = snapshot
 	x.ready = true
 	x.collected = time.Now()
 	x.mu.Unlock()
@@ -243,7 +252,42 @@ func templateOf(namespace, name string, template corev1.PodTemplateSpec) podTemp
 	return t
 }
 
-var exposureRank = map[string]int{ExposureInternet: 4, ExposureNode: 3, ExposureCluster: 2, ExposureNone: 1}
+var exposureRank = map[string]int{ExposureInternet: 5, ExposureNode: 4, ExposureInternetGated: 3, ExposureCluster: 2, ExposureNone: 1}
+
+// applyRouteExposure refines Ingress exposure with what is in front of each
+// route: open when any route has no authentication middleware, gated when
+// all have one. IngressRoutes count as well.
+func applyRouteExposure(exposure map[string]string, snapshot *Snapshot) {
+	for key, w := range snapshot.Workloads {
+		if len(w.Routes) == 0 {
+			if exposure[key] == ExposureInternet {
+				exposure[key] = ExposureCluster
+			}
+			w.Exposure = exposure[key]
+			continue
+		}
+		level := ExposureInternetGated
+		for _, route := range w.Routes {
+			if !route.Gated {
+				level = ExposureInternet
+			}
+		}
+		if level == ExposureInternet || exposureRank[level] > exposureRank[exposure[key]] || exposure[key] == ExposureInternet {
+			exposure[key] = level
+		}
+		w.Exposure = exposure[key]
+	}
+}
+
+// Snapshot returns the last collected cluster snapshot, nil before the first.
+func (x *ExposureIndex) Snapshot() *Snapshot {
+	if x == nil {
+		return nil
+	}
+	x.mu.RLock()
+	defer x.mu.RUnlock()
+	return x.snapshot
+}
 
 // computeExposure gives every workload its most exposed level: an Ingress
 // path to a Service that selects its pods, a NodePort/LoadBalancer Service,

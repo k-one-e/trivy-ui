@@ -20,6 +20,7 @@ import {
   Container,
   Wrench,
   ShieldAlert,
+  Route,
 } from "lucide-react"
 import { cn, formatReportTypeName } from "@/lib/utils"
 import { Combobox } from "./combobox"
@@ -40,6 +41,7 @@ export interface SidebarProps {
 }
 
 const VIEWS = [
+  { id: "attackpaths", label: "Attack paths", hint: "How an attacker gets to what matters", icon: Route },
   { id: "fixfirst", label: "Fix first", hint: "Upgrades that remove the most risk", icon: Wrench },
   { id: "cves", label: "Vulnerabilities", hint: "Each CVE once, ranked by risk", icon: Bug },
   { id: "images", label: "Images", hint: "Findings per image", icon: Container },

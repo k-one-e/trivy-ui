@@ -235,7 +235,7 @@ export interface VulnerabilityOccurrence {
 }
 
 export type Priority = "P1" | "P2" | "P3" | "P4"
-export type Exposure = "internet" | "node" | "cluster" | "none"
+export type Exposure = "internet" | "internet_gated" | "node" | "cluster" | "none"
 
 export interface Acceptance {
   reason: string
@@ -410,6 +410,58 @@ export interface AcceptedRule {
   scope: string
   expires: string
   reason: string
+}
+
+export interface PathStep {
+  kind: "entry" | "exploit" | "credential" | "lateral" | "data" | "cluster" | "node" | "reach"
+  node: string
+  detail: string
+  evidence?: string[]
+}
+
+export interface AttackPath {
+  id: string
+  cluster: string
+  title: string
+  severity: "critical" | "high" | "medium" | "low"
+  score: number
+  entry: string
+  target: string
+  steps: PathStep[]
+  fixes: { key: string; action: string }[]
+}
+
+export interface FixSummary {
+  key: string
+  action: string
+  paths: number
+  score: number
+  ids: string[]
+}
+
+export interface RouteInfo {
+  kind: string
+  name: string
+  hosts?: string[]
+  gated: boolean
+  middlewares?: string[]
+}
+
+export interface EntryPoint {
+  cluster: string
+  workload: string
+  exposure: Exposure
+  routes: RouteInfo[] | null
+  exploitable: number
+  kev: number
+}
+
+export interface AttackPathList {
+  ready: boolean
+  paths: AttackPath[]
+  fixes: FixSummary[]
+  entries: EntryPoint[]
+  crown_jewels: string[]
 }
 
 export interface InsightsStatus {
@@ -652,6 +704,9 @@ export const api = {
 
   getPosture: (filter: ViewFilter, signal?: AbortSignal): Promise<PostureList> =>
     fetchApi<PostureList>(`/api/v1/posture${viewQuery(filter)}`, signal),
+
+  getAttackPaths: (filter: ViewFilter, signal?: AbortSignal): Promise<AttackPathList> =>
+    fetchApi<AttackPathList>(`/api/v1/attackpaths${viewQuery(filter)}`, signal),
 
   getInsightsStatus: (signal?: AbortSignal): Promise<InsightsStatus> =>
     fetchApi<InsightsStatus>("/api/v1/insights/status", signal),

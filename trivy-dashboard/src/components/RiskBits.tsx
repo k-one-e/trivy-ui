@@ -1,4 +1,4 @@
-import { Globe, Home, Network, Ban, ShieldAlert, Flame } from "lucide-react"
+import { Globe, Home, Network, Ban, ShieldAlert, Flame, LockKeyhole } from "lucide-react"
 import type { Acceptance, Exposure, Priority, RiskFactor } from "../api/client"
 import { cn } from "../lib/utils"
 import { PRIORITY_HINT } from "../lib/risk"
@@ -22,7 +22,8 @@ export function PriorityBadge({ priority, score }: { priority?: Priority; score?
 }
 
 const EXPOSURE: Record<Exposure, { label: string; icon: typeof Globe; className: string }> = {
-  internet: { label: "Ingress", icon: Globe, className: "text-red-600 dark:text-red-400" },
+  internet: { label: "Internet, no SSO", icon: Globe, className: "text-red-600 dark:text-red-400" },
+  internet_gated: { label: "Internet, behind SSO", icon: LockKeyhole, className: "text-amber-600 dark:text-amber-400" },
   node: { label: "Node port / host", icon: Home, className: "text-orange-600 dark:text-orange-400" },
   cluster: { label: "Cluster only", icon: Network, className: "text-muted-foreground" },
   none: { label: "No service", icon: Ban, className: "text-muted-foreground" },

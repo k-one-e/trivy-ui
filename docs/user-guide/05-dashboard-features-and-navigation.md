@@ -102,7 +102,7 @@ runtime`.
 |---|---|
 | Severity base | Critical 9.5, High 8.0, Medium 5.5, Low 2.0, Unknown 5.5 |
 | Exploitation | in CISA KEV ×3.0, else EPSS ≥ 50 % ×2.0, EPSS ≥ 10 % ×1.4 |
-| Exposure | Ingress without authentication ×2.0, NodePort/LoadBalancer/host network/host port ×1.5, Ingress behind an auth middleware (`GATED_MIDDLEWARES`) ×1.2, ClusterIP only ×1, no Service ×0.7 |
+| Exposure | Ingress without authentication ×2.0, NodePort/LoadBalancer/host network/host port ×1.5, Ingress behind an auth middleware (`GATED_MIDDLEWARES`) ×1.2, Ingress behind an IP allow-list (`LAN_ONLY_MIDDLEWARES`) ×1.1, ClusterIP only ×1, no Service ×0.7 |
 | Fix | a fixed version exists ×1.2 |
 | Runtime | Kubescape saw the package *not* loaded ×0.5 (only with a complete runtime profile of the same image) |
 
@@ -128,7 +128,7 @@ Critical) and ends at:
 - **lateral reach** to five or more workloads (no egress restriction).
 
 `score = 100 × entry × exploit × impact` (entry: open internet 1.0, node port
-0.7, behind SSO 0.4; exploit: KEV 1.0, EPSS ≥ 50 % 0.9, Critical 0.7, EPSS ≥
+0.7, behind SSO 0.4, behind an IP allow-list 0.3; exploit: KEV 1.0, EPSS ≥ 50 % 0.9, Critical 0.7, EPSS ≥
 10 % 0.6; EPSS only for Medium and above). Each path lists its evidence and the fixes that break it; the
 view ranks those fixes by how many paths they remove. NetworkPolicies are
 evaluated per workload (pod selector, namespace selector, ipBlocks against

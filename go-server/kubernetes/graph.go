@@ -29,7 +29,9 @@ type Route struct {
 	Name  string   `json:"name"`
 	Hosts []string `json:"hosts,omitempty"`
 	// Gated: an authentication middleware (GATED_MIDDLEWARES) sits in front.
-	Gated       bool     `json:"gated"`
+	Gated bool `json:"gated"`
+	// LANOnly: an IP allow-list middleware (LAN_ONLY_MIDDLEWARES) restricts it.
+	LANOnly     bool     `json:"lan_only,omitempty"`
 	Middlewares []string `json:"middlewares,omitempty"`
 }
 
@@ -83,6 +85,35 @@ func gatedMiddlewares() []string {
 		}
 	}
 	return names
+}
+
+func lanOnlyMiddlewares() []string {
+	raw := os.Getenv("LAN_ONLY_MIDDLEWARES")
+	if strings.TrimSpace(raw) == "" {
+		raw = "lan-only,ipallowlist,ip-allowlist,ipwhitelist,ip-whitelist"
+	}
+	var names []string
+	for _, name := range strings.Split(raw, ",") {
+		if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func isLANOnly(middlewares []string, annotations map[string]string) bool {
+	if annotations["nginx.ingress.kubernetes.io/whitelist-source-range"] != "" || annotations["nginx.ingress.kubernetes.io/allowlist-source-range"] != "" {
+		return true
+	}
+	for _, middleware := range middlewares {
+		lower := strings.ToLower(middleware)
+		for _, name := range lanOnlyMiddlewares() {
+			if strings.Contains(lower, name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isGated(middlewares []string, annotations map[string]string) bool {
@@ -264,7 +295,7 @@ func attachRoutes(ctx context.Context, c *Client, snapshot *Snapshot, services [
 	}
 	for _, ing := range ingresses {
 		middlewares := splitList(ing.Annotations["traefik.ingress.kubernetes.io/router.middlewares"])
-		route := Route{Kind: "Ingress", Name: ing.Namespace + "/" + ing.Name, Middlewares: middlewares, Gated: isGated(middlewares, ing.Annotations)}
+		route := Route{Kind: "Ingress", Name: ing.Namespace + "/" + ing.Name, Middlewares: middlewares, Gated: isGated(middlewares, ing.Annotations), LANOnly: isLANOnly(middlewares, ing.Annotations)}
 		backends := map[string]bool{}
 		if ing.Spec.DefaultBackend != nil && ing.Spec.DefaultBackend.Service != nil {
 			backends[ing.Spec.DefaultBackend.Service.Name] = true
@@ -310,7 +341,7 @@ func attachRoutes(ctx context.Context, c *Client, snapshot *Snapshot, services [
 				}
 			}
 			match, _, _ := unstructured.NestedString(r, "match")
-			route := Route{Kind: "IngressRoute", Name: item.GetNamespace() + "/" + item.GetName(), Middlewares: middlewares, Gated: isGated(middlewares, nil)}
+			route := Route{Kind: "IngressRoute", Name: item.GetNamespace() + "/" + item.GetName(), Middlewares: middlewares, Gated: isGated(middlewares, nil), LANOnly: isLANOnly(middlewares, nil)}
 			if match != "" {
 				route.Hosts = []string{match}
 			}

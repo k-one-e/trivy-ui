@@ -130,7 +130,7 @@ export function AttackPathsView({ cluster, namespace }: AttackPathsViewProps) {
                       <td className="py-1.5 px-3">
                         {(entry.routes ?? []).map((route) => (
                           <div key={route.kind + route.name} className="flex items-center gap-1">
-                            {route.gated ? <LockKeyhole className="h-3 w-3 text-amber-600" /> : <Globe className="h-3 w-3 text-red-600" />}
+                            {route.lan_only ? <Network className="h-3 w-3 text-muted-foreground" /> : route.gated ? <LockKeyhole className="h-3 w-3 text-amber-600" /> : <Globe className="h-3 w-3 text-red-600" />}
                             <span className="font-mono">{(route.hosts ?? []).join(" ") || route.name}</span>
                           </div>
                         ))}

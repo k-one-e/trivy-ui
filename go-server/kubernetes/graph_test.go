@@ -11,7 +11,7 @@ import (
 func policy(name string, selector map[string]string, types []networkingv1.PolicyType, egress []networkingv1.NetworkPolicyEgressRule, ingress []networkingv1.NetworkPolicyIngressRule) networkingv1.NetworkPolicy {
 	return networkingv1.NetworkPolicy{
 		ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: name},
-		Spec: networkingv1.NetworkPolicySpec{PodSelector: metav1.LabelSelector{MatchLabels: selector}, PolicyTypes: types, Egress: egress, Ingress: ingress},
+		Spec:       networkingv1.NetworkPolicySpec{PodSelector: metav1.LabelSelector{MatchLabels: selector}, PolicyTypes: types, Egress: egress, Ingress: ingress},
 	}
 }
 
@@ -60,6 +60,22 @@ func TestRuleCapabilities(t *testing.T) {
 	}
 	if got := ruleCapabilities([]rbacv1.PolicyRule{{APIGroups: []string{"*"}, Resources: []string{"*"}, Verbs: []string{"*"}}}); len(got) == 0 || got[0] != "cluster-admin" {
 		t.Errorf("wildcard = %v", got)
+	}
+}
+
+func TestApplyRouteExposure(t *testing.T) {
+	snapshot := &Snapshot{Workloads: map[string]*WorkloadInfo{
+		"default/photos": {Namespace: "default", Name: "photos", Routes: []Route{{LANOnly: true}}},
+		"default/app":    {Namespace: "default", Name: "app", Routes: []Route{{LANOnly: true}, {Gated: true}}},
+		"default/media":  {Namespace: "default", Name: "media", Routes: []Route{{Gated: true}, {}}},
+	}}
+	exposure := map[string]string{"default/photos": ExposureInternet, "default/app": ExposureInternet, "default/media": ExposureInternet}
+	applyRouteExposure(exposure, snapshot)
+	want := map[string]string{"default/photos": ExposureLAN, "default/app": ExposureInternetGated, "default/media": ExposureInternet}
+	for key, level := range want {
+		if exposure[key] != level {
+			t.Errorf("%s = %q, want %q", key, exposure[key], level)
+		}
 	}
 }
 

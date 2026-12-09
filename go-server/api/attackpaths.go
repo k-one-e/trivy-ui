@@ -22,7 +22,7 @@ import (
 //   reach     it can connect to many other workloads (no egress policy)
 //
 // score = 100 × entry × exploit × impact; entry: open internet 1.0, node
-// port/host network 0.7, internet behind SSO 0.4; exploit: KEV 1.0, EPSS ≥ 50%
+// port/host network 0.7, internet behind SSO 0.4, LAN/VPN-only route 0.3; exploit: KEV 1.0, EPSS ≥ 50%
 // 0.9, critical 0.7, EPSS ≥ 10% 0.6 (EPSS for Medium and above only). Every path names the fixes that break
 // it; /api/v1/attackpaths ranks those fixes by the paths they remove.
 //
@@ -109,6 +109,7 @@ var entryFactor = map[string]float64{
 	kubernetes.ExposureInternet:      1.0,
 	kubernetes.ExposureNode:          0.7,
 	kubernetes.ExposureInternetGated: 0.4,
+	kubernetes.ExposureLAN:           0.3,
 }
 
 func pathSeverity(score float64) string {
@@ -313,7 +314,9 @@ func describeEntry(wl *kubernetes.WorkloadInfo) (string, []string) {
 	var evidence []string
 	for _, route := range wl.Routes {
 		gate := "no authentication in front"
-		if route.Gated {
+		if route.LANOnly {
+			gate = "IP allow-list " + strings.Join(route.Middlewares, ", ")
+		} else if route.Gated {
 			gate = "behind " + strings.Join(route.Middlewares, ", ")
 		}
 		evidence = append(evidence, fmt.Sprintf("%s %s %s (%s)", route.Kind, route.Name, strings.Join(route.Hosts, " "), gate))
@@ -323,6 +326,8 @@ func describeEntry(wl *kubernetes.WorkloadInfo) (string, []string) {
 		return "Reachable from the internet without SSO", evidence
 	case kubernetes.ExposureInternetGated:
 		return "Reachable from the internet behind SSO (needs a login or an auth bypass)", evidence
+	case kubernetes.ExposureLAN:
+		return "Reachable from the LAN/VPN only (needs a foothold there first)", evidence
 	default:
 		return "Reachable from the LAN (node port, host network or host port)", evidence
 	}

@@ -235,7 +235,7 @@ export interface VulnerabilityOccurrence {
 }
 
 export type Priority = "P1" | "P2" | "P3" | "P4"
-export type Exposure = "internet" | "internet_gated" | "node" | "cluster" | "none"
+export type Exposure = "internet" | "internet_gated" | "lan" | "node" | "cluster" | "none"
 
 export interface Acceptance {
   reason: string
@@ -444,6 +444,7 @@ export interface RouteInfo {
   name: string
   hosts?: string[]
   gated: boolean
+  lan_only?: boolean
   middlewares?: string[]
 }
 

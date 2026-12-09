@@ -16,7 +16,8 @@ import (
 // base     critical 9.5, high 8.0, medium 5.5, low 2.0, unknown 5.5
 // exploit  in KEV ×3.0, else EPSS ≥ 0.5 ×2.0, EPSS ≥ 0.1 ×1.4, else ×1
 // exposure open Ingress ×2.0, node port/host network ×1.5, Ingress behind
-//          SSO ×1.2, ClusterIP ×1, no Service ×0.7, unknown ×1
+//          SSO ×1.2, LAN/VPN-only Ingress ×1.1, ClusterIP ×1, no Service ×0.7,
+//          unknown ×1
 // fixable  a fixed version exists ×1.2
 // runtime  Kubescape saw the package not loaded ×0.5, else ×1
 //
@@ -37,9 +38,10 @@ var exposureMultiplier = map[string]float64{
 	kubernetes.ExposureInternet:      2.0,
 	kubernetes.ExposureNode:          1.5,
 	kubernetes.ExposureInternetGated: 1.2,
-	kubernetes.ExposureCluster:  1.0,
-	kubernetes.ExposureNone:     0.7,
-	kubernetes.ExposureUnknown:  1.0,
+	kubernetes.ExposureLAN:           1.1,
+	kubernetes.ExposureCluster:       1.0,
+	kubernetes.ExposureNone:          0.7,
+	kubernetes.ExposureUnknown:       1.0,
 }
 
 type RiskInput struct {
@@ -107,6 +109,8 @@ func ScoreRisk(in RiskInput) RiskResult {
 		exposure.Reason = "reachable from the internet behind SSO (authentication middleware)"
 	case kubernetes.ExposureNode:
 		exposure.Reason = "reachable on the node (NodePort, LoadBalancer, host network or host port)"
+	case kubernetes.ExposureLAN:
+		exposure.Reason = "reachable from the LAN/VPN only (IP allow-list)"
 	case kubernetes.ExposureCluster:
 		exposure.Reason = "reachable inside the cluster only"
 	case kubernetes.ExposureNone:
@@ -136,7 +140,7 @@ func ScoreRisk(in RiskInput) RiskResult {
 
 	score = math.Round(score*10) / 10
 	priority := riskPriority(score)
-	reachable := in.Exposure == kubernetes.ExposureInternet || in.Exposure == kubernetes.ExposureInternetGated ||
+	reachable := in.Exposure == kubernetes.ExposureInternet || in.Exposure == kubernetes.ExposureInternetGated || in.Exposure == kubernetes.ExposureLAN ||
 		in.Exposure == kubernetes.ExposureNode || in.Exposure == kubernetes.ExposureCluster
 	if in.KEV && in.Fixable && reachable && score < priorityP2 {
 		factors = append(factors, RiskFactor{Factor: "floor", Multiplier: 1, Reason: fmt.Sprintf("raised from %s: known exploited, fixable and reachable", priority)})

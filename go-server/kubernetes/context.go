@@ -19,6 +19,7 @@ const (
 	ExposureInternet      = "internet"       // an Ingress without authentication in front routes to it
 	ExposureNode          = "node"           // NodePort/LoadBalancer Service, hostNetwork or hostPort
 	ExposureInternetGated = "internet_gated" // only Ingresses with an authentication middleware (SSO) route to it
+	ExposureLAN           = "lan"            // only routes with an IP allow-list middleware (LAN/VPN) reach it
 	ExposureCluster       = "cluster"        // only a ClusterIP Service
 	ExposureNone          = "none"           // no Service selects it
 	ExposureUnknown       = ""               // not collected (yet, or no permission)
@@ -252,7 +253,7 @@ func templateOf(namespace, name string, template corev1.PodTemplateSpec) podTemp
 	return t
 }
 
-var exposureRank = map[string]int{ExposureInternet: 5, ExposureNode: 4, ExposureInternetGated: 3, ExposureCluster: 2, ExposureNone: 1}
+var exposureRank = map[string]int{ExposureInternet: 6, ExposureNode: 5, ExposureInternetGated: 4, ExposureLAN: 3, ExposureCluster: 2, ExposureNone: 1}
 
 // applyRouteExposure refines Ingress exposure with what is in front of each
 // route: open when any route has no authentication middleware, gated when
@@ -266,9 +267,16 @@ func applyRouteExposure(exposure map[string]string, snapshot *Snapshot) {
 			w.Exposure = exposure[key]
 			continue
 		}
-		level := ExposureInternetGated
+		// The most exposed route decides: open beats SSO beats LAN-only.
+		level := ExposureLAN
 		for _, route := range w.Routes {
-			if !route.Gated {
+			switch {
+			case route.LANOnly:
+			case route.Gated:
+				if exposureRank[ExposureInternetGated] > exposureRank[level] {
+					level = ExposureInternetGated
+				}
+			default:
 				level = ExposureInternet
 			}
 		}

@@ -94,7 +94,9 @@ func TestScoreRisk(t *testing.T) {
 		score    float64
 		priority string
 	}{
-		{"critical, KEV, Ingress, fixable", RiskInput{Severity: "CRITICAL", KEV: true, Exposure: kubernetes.ExposureInternet, Fixable: true}, 51.3, "P1"},
+		{"critical, KEV, open Ingress, fixable", RiskInput{Severity: "CRITICAL", KEV: true, Exposure: kubernetes.ExposureInternet, Fixable: true}, 68.4, "P1"},
+		{"critical, KEV, Ingress behind SSO, fixable", RiskInput{Severity: "critical", KEV: true, Exposure: kubernetes.ExposureInternetGated, Fixable: true}, 41, "P1"},
+		{"high, Ingress behind SSO, fixable", RiskInput{Severity: "high", Exposure: kubernetes.ExposureInternetGated, Fixable: true}, 11.5, "P3"},
 		{"high, EPSS 0.6, cluster only, fixable", RiskInput{Severity: "high", EPSS: 0.6, EPSSKnown: true, Exposure: kubernetes.ExposureCluster, Fixable: true}, 19.2, "P2"},
 		{"critical, fixable, cluster only", RiskInput{Severity: "critical", Exposure: kubernetes.ExposureCluster, Fixable: true}, 11.4, "P3"},
 		{"critical, not loaded, no service", RiskInput{Severity: "critical", Exposure: kubernetes.ExposureNone, Relevancy: kubernetes.RelevancyNotLoaded}, 3.3, "P4"},

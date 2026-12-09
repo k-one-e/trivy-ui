@@ -129,6 +129,11 @@ docker run -d \
 | `AUTH_COOKIE_SAME_SITE` | Session-cookie policy: `lax`, `strict`, or `none` | `lax` |
 | `ERROR_PAGE_CONFIG` | Structured JSON for support page shown on access/availability errors | _(unset)_ |
 | `ERROR_PAGE_FILE` | Path to operator-provided custom HTML file served at `/error-page.html` | _(unset)_ |
+| `ACCEPTED_RISKS_FILE` | Accepted risks (`<id-glob> <scope-glob> <expires YYYY-MM-DD> <reason>` per line, scope `namespace/workload`); reloaded when the file changes | _(unset)_ |
+| `FEEDS` | `off` disables the daily download of CISA KEV and FIRST EPSS (risk score then ignores exploitation) | _(on)_ |
+| `KEV_URL` / `EPSS_URL` | Mirrors for the KEV JSON and the EPSS `csv.gz` | official URLs |
+| `REGISTRY_CHECK` | `off` disables the registry lookups of the Fix first view | _(on)_ |
+| `LOCAL_IMAGES` | Comma-separated repository names built locally (Fix first suggests a rebuild instead of a registry lookup) | _(unset)_ |
 
 ## Custom error page
 

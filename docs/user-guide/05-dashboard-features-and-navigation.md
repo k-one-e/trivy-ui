@@ -72,17 +72,52 @@ critical RBAC finding gives a number nobody can act on:
 
 ---
 
-## Vulnerabilities and Images views
+## Fix first, Vulnerabilities, Images and Posture views
 
-Two cluster-wide views sit under **Overview** in the sidebar (also linked as
-*By CVE* / *By image* on the overview):
+Cluster-wide views sit under **Overview** in the sidebar (also linked as
+*By CVE* / *By image* / *Fix first* on the overview):
 
-- **Vulnerabilities**: every vulnerability once, sorted by severity, then
-  whether a fix exists, then how many workloads it affects. Filter by severity,
-  *Fixable only*, or search by CVE ID, title, package, workload or image. Expand
-  a row for the affected workloads, images and the upgrade (`installed → fixed`),
-  plus links to NVD / AVD / GitHub / Go / Debian advisories. Export the current
-  result as CSV (one row per affected package and workload) or JSON.
+- **Fix first**: one card per image, ranked by the risk its fixable findings
+  carry, with the package upgrades and what to do: update to a newer tag in the
+  same version scheme (a newer major is mentioned separately), redeploy because
+  the tag was rebuilt since it was pulled, rebuild an own image (`LOCAL_IMAGES`),
+  or wait for upstream.
+- **Vulnerabilities**: every vulnerability once, ranked by risk (or by
+  severity). Each has a priority P1–P4 and, when expanded, the factors behind
+  it. Filter by priority, severity, *Fixable only*, or search by CVE ID, title,
+  package, workload or image. Expand a row for the affected workloads with their
+  exposure, images and the upgrade (`installed → fixed`), plus links to NVD /
+  AVD / GitHub / Go / Debian advisories. Export the current result as CSV (one
+  row per affected package and workload) or JSON.
+- **Posture**: Kubescape's failed configuration controls (when the Kubescape
+  operator runs in the cluster), each with the objects failing it and the
+  setting that fixes it.
+
+### Risk score
+
+After Triasca's risk model: `severity base × exploitation × exposure × fix ×
+runtime`.
+
+| Factor | Values |
+|---|---|
+| Severity base | Critical 9.5, High 8.0, Medium 5.5, Low 2.0, Unknown 5.5 |
+| Exploitation | in CISA KEV ×3.0, else EPSS ≥ 50 % ×2.0, EPSS ≥ 10 % ×1.4 |
+| Exposure | Ingress ×1.5, NodePort/LoadBalancer/host network/host port ×1.5, ClusterIP only ×1, no Service ×0.7 |
+| Fix | a fixed version exists ×1.2 |
+| Runtime | Kubescape saw the package *not* loaded ×0.5 (only with a complete runtime profile of the same image) |
+
+Priority: P1 ≥ 40, P2 ≥ 14, P3 ≥ 7, else P4. A KEV-listed finding with a fix in
+a workload reachable through any Service is at least P2. Unknown inputs count
+×1.
+
+### Accepted risks
+
+With `ACCEPTED_RISKS_FILE` (same format as a security digest's
+`accepted-risks.txt`), accepted findings are left out of the vulnerability
+totals, top workloads, Fix first and the Vulnerabilities view (*Show accepted*
+brings them back, marked). The overview shows them as *+N accepted* under each
+severity. The trend keeps all findings; *Excl. accepted* plots the samples that
+recorded the accepted part without it.
 - **Images**: each image once, however many workloads run it, with its
   counts, how many Critical/High findings are fixable, when it was scanned and
   the workloads using it (click to open the report). Export as CSV.

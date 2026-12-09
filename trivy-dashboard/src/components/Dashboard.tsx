@@ -17,7 +17,8 @@ const CveView = lazyWithReload(() => import("./CveView").then((module) => ({ def
 const ImagesView = lazyWithReload(() => import("./ImagesView").then((module) => ({ default: module.ImagesView })))
 const FixFirstView = lazyWithReload(() => import("./FixFirstView").then((module) => ({ default: module.FixFirstView })))
 const PostureView = lazyWithReload(() => import("./PostureView").then((module) => ({ default: module.PostureView })))
-const VIEW_IDS = ["cves", "images", "fixfirst", "posture"]
+const AttackPathsView = lazyWithReload(() => import("./AttackPathsView").then((module) => ({ default: module.AttackPathsView })))
+const VIEW_IDS = ["cves", "images", "fixfirst", "posture", "attackpaths"]
 
 const METADATA_REFRESH_INTERVAL = 30000
 const COUNTS_REFRESH_INTERVAL = 15000
@@ -493,6 +494,7 @@ export function Dashboard({ username, onLogout }: DashboardProps) {
               {selectedView === "cves" && <CveView cluster={selectedCluster} namespace={searchParams.get("namespace") || undefined} onOpenReport={handleOpenReport} />}
               {selectedView === "images" && <ImagesView cluster={selectedCluster} namespace={searchParams.get("namespace") || undefined} onOpenReport={handleOpenReport} />}
               {selectedView === "fixfirst" && <FixFirstView cluster={selectedCluster} namespace={searchParams.get("namespace") || undefined} onOpenReport={handleOpenReport} />}
+              {selectedView === "attackpaths" && <AttackPathsView cluster={selectedCluster} namespace={searchParams.get("namespace") || undefined} />}
               {selectedView === "posture" && <PostureView cluster={selectedCluster} namespace={searchParams.get("namespace") || undefined} />}
             </Suspense>
           ) : selectedType ? (

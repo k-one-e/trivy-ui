@@ -133,6 +133,9 @@ docker run -d \
 | `FEEDS` | `off` disables the daily download of CISA KEV and FIRST EPSS (risk score then ignores exploitation) | _(on)_ |
 | `KEV_URL` / `EPSS_URL` | Mirrors for the KEV JSON and the EPSS `csv.gz` | official URLs |
 | `REGISTRY_CHECK` | `off` disables the registry lookups of the Fix first view | _(on)_ |
+| `CROWN_JEWELS` | Comma-separated `namespace/workload` that matter most (attack paths end there) | _(unset)_ |
+| `GATED_MIDDLEWARES` | Substrings of middleware names that mean "authentication in front" (Traefik `router.middlewares`, IngressRoute middlewares) | `authelia,oauth2-proxy,forward-auth,basic-auth,auth` |
+| `POD_CIDR` | Pod network, for NetworkPolicy ipBlocks in attack paths | `10.42.0.0/16` |
 | `LOCAL_IMAGES` | Comma-separated repository names built locally (Fix first suggests a rebuild instead of a registry lookup) | _(unset)_ |
 
 ## Custom error page

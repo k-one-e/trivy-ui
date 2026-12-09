@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { api } from "../api/client"
-import type { ClusterOverview, TrendRecord, WorkloadSummary } from "../api/client"
+import type { AttackPathList, ClusterOverview, TrendRecord, WorkloadSummary } from "../api/client"
 import {
   Shield,
   AlertTriangle,
@@ -95,6 +95,12 @@ function OverviewDashboardInternal({ selectedCluster, onSelectNamespace, onSelec
   const [data, setData] = useState<ClusterOverview | null>(null)
   const [trends, setTrends] = useState<TrendRecord[]>([])
   const [days, setDays] = useState<number>(30)
+  const [attackPaths, setAttackPaths] = useState<AttackPathList | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    api.getAttackPaths({ cluster: selectedCluster }, controller.signal).then(setAttackPaths).catch(() => setAttackPaths(null))
+    return () => controller.abort()
+  }, [selectedCluster])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
   const [retryCount, setRetryCount] = useState(0)
@@ -174,6 +180,23 @@ function OverviewDashboardInternal({ selectedCluster, onSelectNamespace, onSelec
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 ease-out">
+      {attackPaths?.ready && onSelectView && (
+        <button onClick={() => onSelectView("attackpaths")}
+          className={cn("w-full text-left rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-muted/40 transition-colors",
+            attackPaths.paths.some((p) => p.severity === "critical") ? "border-red-500/40 bg-red-500/5" : "bg-card")}>
+          <div>
+            <p className="text-sm font-semibold">
+              {attackPaths.paths.length === 0 ? "No attack paths" : `${attackPaths.paths.length} attack path${attackPaths.paths.length === 1 ? "" : "s"}`}
+              {attackPaths.paths.length > 0 && `: ${attackPaths.paths.filter((p) => p.severity === "critical").length} critical, ${attackPaths.paths.filter((p) => p.severity === "high").length} high`}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {attackPaths.paths[0] ? `Top: ${attackPaths.paths[0].title}` : "No exposed workload has an exploitable vulnerability"}
+              {attackPaths.fixes[0] && ` · best fix removes ${attackPaths.fixes[0].paths}`}
+            </p>
+          </div>
+          <span className="text-sm font-medium text-primary">Attack paths →</span>
+        </button>
+      )}
       {vulns ? (
         <section aria-labelledby="vulnerability-totals" className="space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">

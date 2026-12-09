@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { ArrowDown, ChevronDown, ChevronRight, Crown, Globe, KeyRound, Loader2, LockKeyhole, Network, Server, ShieldCheck, Bug, Waypoints, Wrench, Boxes } from "lucide-react"
+import { Activity, ArrowDown, ChevronDown, ChevronRight, Crown, Globe, KeyRound, Loader2, LockKeyhole, Network, Server, ShieldCheck, Bug, Waypoints, Wrench, Boxes } from "lucide-react"
 import { api, type AttackPath, type AttackPathList, type PathStep } from "../api/client"
 import { ExposureLabel } from "./RiskBits"
 import { cn } from "../lib/utils"
@@ -19,6 +19,7 @@ const SEVERITY_STYLE: Record<AttackPath["severity"], string> = {
 const STEP_ICON: Record<PathStep["kind"], typeof Globe> = {
   entry: Globe,
   exploit: Bug,
+  runtime: Activity,
   credential: KeyRound,
   lateral: Network,
   data: Crown,
@@ -160,6 +161,7 @@ function PathRow({ path, open, onToggle }: { path: AttackPath; open: boolean; on
           <div className="flex flex-wrap items-center gap-2">
             <span className={cn("text-[10px] font-bold uppercase px-1.5 py-0.5 rounded", SEVERITY_STYLE[path.severity])}>{path.severity}</span>
             <span className="text-sm font-semibold">{path.title}</span>
+            {path.active && <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600/15 text-red-700 dark:text-red-300" title="The entry workload raised runtime alerts in the last 24 h"><Activity className="h-3 w-3" />active</span>}
             <span className="text-xs text-muted-foreground tabular-nums">score {path.score}</span>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">

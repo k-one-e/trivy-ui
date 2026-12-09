@@ -30,7 +30,7 @@ import (
 // (personal data, credentials, the identity provider).
 
 type PathStep struct {
-	Kind     string   `json:"kind"` // entry, exploit, credential, lateral, data, cluster, node, reach
+	Kind     string   `json:"kind"` // entry, exploit, runtime, credential, lateral, data, cluster, node, reach
 	Node     string   `json:"node"`
 	Detail   string   `json:"detail"`
 	Evidence []string `json:"evidence,omitempty"`
@@ -51,6 +51,8 @@ type AttackPath struct {
 	Target   string     `json:"target"`
 	Steps    []PathStep `json:"steps"`
 	Fixes    []PathFix  `json:"fixes"`
+	// Active: the entry workload raised runtime alerts in the last 24 h.
+	Active bool `json:"active,omitempty"`
 }
 
 type FixSummary struct {
@@ -217,6 +219,7 @@ func (h *Handler) GetAttackPaths(w http.ResponseWriter, r *http.Request) {
 	var paths []AttackPath
 	var entries []EntryPoint
 	ready := false
+	activity := runtimeActivity()
 	for _, cluster := range clusters {
 		exposureIndex, _ := clusterIndexes(h.clusterReg, cluster)
 		snapshot := exposureIndex.Snapshot()
@@ -249,7 +252,11 @@ func (h *Handler) GetAttackPaths(w http.ResponseWriter, r *http.Request) {
 			if len(found) == 0 {
 				continue
 			}
-			paths = append(paths, buildPaths(cluster, snapshot, wl, found, entryF, jewels)...)
+			built := buildPaths(cluster, snapshot, wl, found, entryF, jewels)
+			if active := activity[key]; len(active) > 0 {
+				built = withRuntimeActivity(built, key, active)
+			}
+			paths = append(paths, built...)
 		}
 	}
 
@@ -515,4 +522,42 @@ func secretEvidence(names []string) []string {
 		evidence[i] = "Secret " + name
 	}
 	return evidence
+}
+
+// withRuntimeActivity marks paths whose entry workload misbehaved at runtime
+// in the last 24 h: a step with the alerts, score ×1.5 (at most 100). A
+// suspicious process in an exposed, exploitable workload is the strongest
+// sign the path is being walked.
+func withRuntimeActivity(paths []AttackPath, workload string, alerts []RuntimeAlert) []AttackPath {
+	rules := map[string]int{}
+	for _, a := range alerts {
+		rules[a.Rule]++
+	}
+	var evidence []string
+	for _, rule := range sortedKeysInt(rules) {
+		evidence = append(evidence, fmt.Sprintf("%s ×%d", rule, rules[rule]))
+	}
+	step := PathStep{Kind: "runtime", Node: workload, Detail: "Kubescape saw unexpected behaviour in the last 24 h", Evidence: evidence}
+	for i := range paths {
+		steps := append([]PathStep{}, paths[i].Steps[:2]...)
+		steps = append(steps, step)
+		paths[i].Steps = append(steps, paths[i].Steps[2:]...)
+		paths[i].Score = round1(paths[i].Score * 1.5)
+		if paths[i].Score > 100 {
+			paths[i].Score = 100
+		}
+		paths[i].Severity = pathSeverity(paths[i].Score)
+		paths[i].Active = true
+		paths[i].Fixes = append(paths[i].Fixes, PathFix{Key: "runtime:" + workload, Action: fmt.Sprintf("Investigate the runtime alerts of %s (Runtime view) before anything else", workload)})
+	}
+	return paths
+}
+
+func sortedKeysInt(m map[string]int) []string {
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }

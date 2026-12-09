@@ -413,7 +413,7 @@ export interface AcceptedRule {
 }
 
 export interface PathStep {
-  kind: "entry" | "exploit" | "credential" | "lateral" | "data" | "cluster" | "node" | "reach"
+  kind: "entry" | "exploit" | "runtime" | "credential" | "lateral" | "data" | "cluster" | "node" | "reach"
   node: string
   detail: string
   evidence?: string[]
@@ -429,6 +429,47 @@ export interface AttackPath {
   target: string
   steps: PathStep[]
   fixes: { key: string; action: string }[]
+  active?: boolean
+}
+
+export interface RuntimeAlert {
+  id: string
+  received_at: string
+  starts_at: string
+  rule: string
+  rule_id?: string
+  severity: string
+  namespace?: string
+  workload?: string
+  kind?: string
+  pod?: string
+  container?: string
+  process?: string
+  summary?: string
+  description?: string
+  fix?: string
+  labels: Record<string, string>
+}
+
+export interface RuntimeGroup {
+  namespace: string
+  workload: string
+  rule: string
+  rule_id?: string
+  severity: string
+  count: number
+  first: string
+  last: string
+  latest: RuntimeAlert
+  processes?: string[]
+  samples: RuntimeAlert[]
+}
+
+export interface RuntimeAlertList {
+  enabled: boolean
+  days: number
+  total: number
+  items: RuntimeGroup[]
 }
 
 export interface FixSummary {
@@ -708,6 +749,12 @@ export const api = {
 
   getAttackPaths: (filter: ViewFilter, signal?: AbortSignal): Promise<AttackPathList> =>
     fetchApi<AttackPathList>(`/api/v1/attackpaths${viewQuery(filter)}`, signal),
+
+  getRuntimeAlerts: (filter: ViewFilter & { days?: number }, signal?: AbortSignal): Promise<RuntimeAlertList> => {
+    const query = viewQuery(filter)
+    const days = filter.days ? `${query ? "&" : "?"}days=${filter.days}` : ""
+    return fetchApi<RuntimeAlertList>(`/api/v1/runtime/alerts${query}${days}`, signal)
+  },
 
   getInsightsStatus: (signal?: AbortSignal): Promise<InsightsStatus> =>
     fetchApi<InsightsStatus>("/api/v1/insights/status", signal),

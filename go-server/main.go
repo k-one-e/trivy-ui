@@ -575,6 +575,7 @@ func main() {
 		}
 	}
 	api.StartExploitFeeds()
+	api.StartRuntimeAlertReceiver()
 	router := api.NewRouter(firstClient, staticPath, cacheSvc, clusterRegistry, config.GetGlobalRegistry(), authService, sourceScope)
 	utils.LogInfo("Router created")
 

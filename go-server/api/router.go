@@ -157,6 +157,7 @@ func (r *Router) Setup(staticPath string) {
 		"/api/v1/posture":         r.handler.GetPosture,
 		"/api/v1/insights/status": r.handler.GetInsightsStatus,
 		"/api/v1/attackpaths":     r.handler.GetAttackPaths,
+		"/api/v1/runtime/alerts":  r.handler.GetRuntimeAlerts,
 	} {
 		handle := handle
 		r.mux.HandleFunc(path, func(w http.ResponseWriter, req *http.Request) {

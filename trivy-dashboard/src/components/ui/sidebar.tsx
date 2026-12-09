@@ -21,6 +21,7 @@ import {
   Wrench,
   ShieldAlert,
   Route,
+  Activity,
 } from "lucide-react"
 import { cn, formatReportTypeName } from "@/lib/utils"
 import { Combobox } from "./combobox"
@@ -46,6 +47,7 @@ const VIEWS = [
   { id: "cves", label: "Vulnerabilities", hint: "Each CVE once, ranked by risk", icon: Bug },
   { id: "images", label: "Images", hint: "Findings per image", icon: Container },
   { id: "posture", label: "Posture", hint: "Kubescape configuration controls", icon: ShieldAlert },
+  { id: "runtime", label: "Runtime", hint: "Unexpected behaviour seen in containers", icon: Activity },
 ] as const
 
 function formatCount(count: number): string {

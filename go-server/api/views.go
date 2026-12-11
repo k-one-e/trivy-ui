@@ -103,6 +103,9 @@ type VulnerabilityOccurrence struct {
 	Score        float64     `json:"score"`
 	Priority     string      `json:"priority"`
 	Accepted     *Acceptance `json:"accepted,omitempty"`
+	FirstSeen    *time.Time  `json:"first_seen,omitempty"`
+	Due          *time.Time  `json:"due,omitempty"`
+	Overdue      bool        `json:"overdue,omitempty"`
 	factors      []RiskFactor
 }
 
@@ -148,6 +151,9 @@ func (h *Handler) GetVulnerabilities(w http.ResponseWriter, r *http.Request) {
 	}
 	showAccepted := query.Get("accepted") == "show"
 	sortBySeverity := query.Get("sort") == "severity"
+	onlyOverdue := query.Get("overdue") == "true"
+	deadlines := fixDeadlines()
+	now := time.Now()
 	accepted := GetAcceptedRisks()
 	limit := 500
 	if raw := query.Get("limit"); raw != "" {
@@ -208,6 +214,18 @@ func (h *Handler) GetVulnerabilities(w http.ResponseWriter, r *http.Request) {
 			risk := findingRisk(id, severity, occurrence.Fixed != "", exposure, occurrence.Relevancy)
 			occurrence.Score, occurrence.Priority, occurrence.factors = risk.Score, risk.Priority, risk.Factors
 			occurrence.Accepted = accepted.Match(id, scope)
+			if state := findingHistory.Lookup(report.Cluster, report.Namespace, workload.Name, container, id, occurrence.Package); state != nil {
+				first := state.FirstSeen
+				occurrence.FirstSeen = &first
+				state.Priority, state.Accepted = risk.Priority, occurrence.Accepted != nil
+				if due := state.Due(deadlines); due != nil {
+					occurrence.Due = due
+					occurrence.Overdue = due.Before(now)
+				}
+			}
+			if onlyOverdue && !occurrence.Overdue {
+				continue
+			}
 			if occurrence.Accepted != nil && !showAccepted {
 				entry.AcceptedOccurrences++
 				continue

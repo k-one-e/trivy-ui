@@ -133,6 +133,7 @@ func (c *Cache) recordTrendWhenReady() {
 		return
 	}
 	c.recordTrend()
+	c.recordLifecycle()
 }
 
 func (c *Cache) periodicTrendRecord() {

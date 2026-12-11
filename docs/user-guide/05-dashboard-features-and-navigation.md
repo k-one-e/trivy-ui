@@ -134,6 +134,23 @@ view ranks those fixes by how many paths they remove. NetworkPolicies are
 evaluated per workload (pod selector, namespace selector, ipBlocks against
 `POD_CIDR`), ignoring ports.
 
+### Finding history and fix deadlines
+
+Every hourly trend sample (only from fully synced data) updates the history
+of each finding — cluster, namespace, workload, container, vulnerability and
+package — in `DATA_PATH/finding-history.json`: first seen, fix available
+since, resolved (fixed or workload removed) and reopened. A finding counts as
+fixed only when its workload container was scanned and the finding is gone,
+so a report missing during a rescan does not flap.
+
+Fix deadlines run from "fix available since" by priority
+(`FIX_DEADLINE_DAYS`, default P1 3 days, P2 14, P3 30; P4 none); accepted risks
+have none. The overview's **Fix deadlines** card shows overdue findings, due
+within 7 days, new/fixed/reopened in 7 days and the median time to fix per
+priority over 90 days; the Vulnerabilities view shows each occurrence's due
+date and filters *Overdue*. The history starts when this is first deployed:
+findings that existed then count from that moment.
+
 ### Runtime alerts
 
 With `ALERT_RECEIVER_ADDR` (e.g. `:9093`) trivy-ui accepts alerts in the

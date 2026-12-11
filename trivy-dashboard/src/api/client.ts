@@ -232,6 +232,9 @@ export interface VulnerabilityOccurrence {
   score: number
   priority: Priority
   accepted?: Acceptance
+  first_seen?: string
+  due?: string
+  overdue?: boolean
 }
 
 export type Priority = "P1" | "P2" | "P3" | "P4"
@@ -299,6 +302,32 @@ export interface ViewFilter {
   priority?: string
   showAccepted?: boolean
   sort?: "risk" | "severity"
+  overdue?: boolean
+}
+
+export interface LifecycleFinding {
+  namespace: string
+  workload: string
+  container?: string
+  id: string
+  package: string
+  priority?: Priority
+  fixed_version?: string
+  fix_available_since?: string
+}
+
+export interface LifecycleSummary {
+  baseline_at?: string
+  deadlines: Record<string, number>
+  open: Record<string, number>
+  overdue: Record<string, number>
+  due_within_7d: number
+  new_7d: number
+  fixed_7d: number
+  reopened_7d: number
+  median_fix_days: Record<string, number>
+  fixed_90d: Record<string, number>
+  overdue_top: LifecycleFinding[]
 }
 
 export interface ImageWorkloadRef {
@@ -523,6 +552,7 @@ function viewQuery(filter: ViewFilter): string {
   if (filter.priority) params.set("priority", filter.priority)
   if (filter.showAccepted) params.set("accepted", "show")
   if (filter.sort) params.set("sort", filter.sort)
+  if (filter.overdue) params.set("overdue", "true")
   const query = params.toString()
   return query ? `?${query}` : ""
 }
@@ -755,6 +785,9 @@ export const api = {
     const days = filter.days ? `${query ? "&" : "?"}days=${filter.days}` : ""
     return fetchApi<RuntimeAlertList>(`/api/v1/runtime/alerts${query}${days}`, signal)
   },
+
+  getLifecycle: (filter: ViewFilter, signal?: AbortSignal): Promise<LifecycleSummary> =>
+    fetchApi<LifecycleSummary>(`/api/v1/lifecycle${viewQuery(filter)}`, signal),
 
   getInsightsStatus: (signal?: AbortSignal): Promise<InsightsStatus> =>
     fetchApi<InsightsStatus>("/api/v1/insights/status", signal),

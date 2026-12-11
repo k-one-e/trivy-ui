@@ -29,6 +29,7 @@ export function CveView({ cluster, namespace, onOpenReport }: CveViewProps) {
   const [priority, setPriority] = useState<string>("")
   const [showAccepted, setShowAccepted] = useState(false)
   const [sort, setSort] = useState<"risk" | "severity">("risk")
+  const [overdueOnly, setOverdueOnly] = useState(false)
   const [data, setData] = useState<VulnerabilityList | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
@@ -42,7 +43,7 @@ export function CveView({ cluster, namespace, onOpenReport }: CveViewProps) {
       setLoading(true)
       setError(undefined)
       setVisible(PAGE)
-      api.getVulnerabilities({ cluster, namespace, search: debouncedSearch, severity, fixable: fixableOnly, priority, showAccepted, sort }, controller.signal)
+      api.getVulnerabilities({ cluster, namespace, search: debouncedSearch, severity, fixable: fixableOnly, priority, showAccepted, sort, overdue: overdueOnly }, controller.signal)
         .then(setData)
         .catch((err) => {
           if (!(err instanceof Error && err.name === "AbortError")) setError(err instanceof Error ? err.message : "Failed to load vulnerabilities")
@@ -50,7 +51,7 @@ export function CveView({ cluster, namespace, onOpenReport }: CveViewProps) {
         .finally(() => setLoading(false))
     })
     return () => controller.abort()
-  }, [cluster, namespace, debouncedSearch, severity, fixableOnly, priority, showAccepted, sort])
+  }, [cluster, namespace, debouncedSearch, severity, fixableOnly, priority, showAccepted, sort, overdueOnly])
 
   const items = useMemo(() => data?.items ?? [], [data])
 
@@ -126,6 +127,10 @@ export function CveView({ cluster, namespace, onOpenReport }: CveViewProps) {
         <Button size="sm" variant={showAccepted ? "default" : "outline"} className="h-8 text-xs ml-3" aria-pressed={showAccepted}
           title="Accepted risks (security digest accepted-risks.txt) are hidden by default" onClick={() => setShowAccepted((value) => !value)}>
           Show accepted
+        </Button>
+        <Button size="sm" variant={overdueOnly ? "default" : "outline"} className="h-8 text-xs" aria-pressed={overdueOnly}
+          title="Fixable findings past their fix deadline (by priority)" onClick={() => setOverdueOnly((value) => !value)}>
+          Overdue
         </Button>
       </div>
 
@@ -210,6 +215,12 @@ function CveRow({ item, open, onToggle, onOpenReport }: { item: VulnerabilityEnt
                     <td className="py-1.5 pr-3 whitespace-nowrap">
                       <PriorityBadge priority={o.priority} score={o.score} />
                       {o.relevancy === "not_loaded" && <span className="ml-1 text-[10px] text-muted-foreground" title="Kubescape: package not loaded at runtime">not loaded</span>}
+                      {o.due && (
+                        <div className={cn("text-[10px] mt-0.5", o.overdue ? "text-red-600 dark:text-red-400 font-semibold" : "text-muted-foreground")}
+                          title={o.first_seen ? `First seen ${new Date(o.first_seen).toLocaleDateString()}` : undefined}>
+                          {o.overdue ? "overdue since " : "due "}{new Date(o.due).toLocaleDateString()}
+                        </div>
+                      )}
                     </td>
                     <td className="py-1.5 pr-3">
                       <button className="text-left hover:underline text-primary" onClick={() => onOpenReport({ cluster: o.cluster, namespace: o.namespace, type: o.report_type, name: o.report })}>

@@ -138,6 +138,7 @@ docker run -d \
 | `LAN_ONLY_MIDDLEWARES` | Substrings of middleware names that mean "IP allow-list" (LAN/VPN only) | `lan-only,ipallowlist,ip-allowlist,ipwhitelist,ip-whitelist` |
 | `ALERT_RECEIVER_ADDR` | Listen address of the Alertmanager-compatible runtime alert receiver (no auth: restrict with a NetworkPolicy) | _(off)_ |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | Send High/Critical runtime alerts to Telegram | _(off)_ |
+| `FIX_DEADLINE_DAYS` | Fix deadline per priority, in days from when a fix exists | `P1=3,P2=14,P3=30` |
 | `POD_CIDR` | Pod network, for NetworkPolicy ipBlocks in attack paths | `10.42.0.0/16` |
 | `LOCAL_IMAGES` | Comma-separated repository names built locally (Fix first suggests a rebuild instead of a registry lookup) | _(unset)_ |
 

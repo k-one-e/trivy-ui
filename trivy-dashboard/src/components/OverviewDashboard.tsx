@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { api } from "../api/client"
-import type { AttackPathList, ClusterOverview, TrendRecord, WorkloadSummary } from "../api/client"
+import type { AttackPathList, ClusterOverview, LifecycleSummary, TrendRecord, WorkloadSummary } from "../api/client"
 import {
   Shield,
   AlertTriangle,
@@ -96,11 +96,14 @@ function OverviewDashboardInternal({ selectedCluster, onSelectNamespace, onSelec
   const [trends, setTrends] = useState<TrendRecord[]>([])
   const [days, setDays] = useState<number>(30)
   const [attackPaths, setAttackPaths] = useState<AttackPathList | null>(null)
+  const [lifecycle, setLifecycle] = useState<LifecycleSummary | null>(null)
   useEffect(() => {
     const controller = new AbortController()
     api.getAttackPaths({ cluster: selectedCluster }, controller.signal).then(setAttackPaths).catch(() => setAttackPaths(null))
+    api.getLifecycle({ cluster: selectedCluster }, controller.signal).then(setLifecycle).catch(() => setLifecycle(null))
     return () => controller.abort()
   }, [selectedCluster])
+  const overdueTotal = lifecycle ? Object.values(lifecycle.overdue).reduce((a, b) => a + b, 0) : 0
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
   const [retryCount, setRetryCount] = useState(0)
@@ -196,6 +199,37 @@ function OverviewDashboardInternal({ selectedCluster, onSelectNamespace, onSelec
           </div>
           <span className="text-sm font-medium text-primary">Attack paths →</span>
         </button>
+      )}
+      {lifecycle?.baseline_at && (
+        <section aria-labelledby="fix-deadlines" className={cn("rounded-2xl border p-4", overdueTotal > 0 ? "border-amber-500/40 bg-amber-500/5" : "bg-card")}>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="fix-deadlines" className="text-sm font-semibold">Fix deadlines</h2>
+            <span className="text-xs text-muted-foreground">
+              {Object.entries(lifecycle.deadlines).sort().map(([p, d]) => `${p} ${d}d`).join(" · ")} from when a fix exists · tracked since {new Date(lifecycle.baseline_at).toLocaleDateString()}
+            </span>
+          </div>
+          <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+            <div>
+              <p className={cn("text-2xl font-bold", overdueTotal > 0 ? "text-amber-600 dark:text-amber-400" : "text-green-600 dark:text-green-400")}>{overdueTotal}</p>
+              <p className="text-xs text-muted-foreground">overdue {Object.entries(lifecycle.overdue).filter(([, n]) => n > 0).map(([p, n]) => `(${p}: ${n})`).join(" ")}</p>
+            </div>
+            <div>
+              <p className="text-2xl font-bold">{lifecycle.due_within_7d}</p>
+              <p className="text-xs text-muted-foreground">due within 7 days</p>
+            </div>
+            <div>
+              <p className="text-2xl font-bold"><span className="text-red-600 dark:text-red-400">+{lifecycle.new_7d}</span> / <span className="text-green-600 dark:text-green-400">−{lifecycle.fixed_7d}</span></p>
+              <p className="text-xs text-muted-foreground">new / fixed in 7 days{lifecycle.reopened_7d > 0 ? ` · ${lifecycle.reopened_7d} reopened` : ""}</p>
+            </div>
+            <div>
+              <p className="text-2xl font-bold">{["P1", "P2", "P3"].map((p) => lifecycle.median_fix_days[p] !== undefined ? `${lifecycle.median_fix_days[p]}d` : "–").join(" / ")}</p>
+              <p className="text-xs text-muted-foreground">median time to fix P1 / P2 / P3 (90 days)</p>
+            </div>
+          </div>
+          {overdueTotal > 0 && onSelectView && (
+            <button onClick={() => onSelectView("cves")} className="mt-2 text-xs font-medium text-primary hover:underline">Overdue findings → (Vulnerabilities, filter Overdue)</button>
+          )}
+        </section>
       )}
       {vulns ? (
         <section aria-labelledby="vulnerability-totals" className="space-y-3">

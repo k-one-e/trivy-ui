@@ -494,45 +494,6 @@ export interface RuntimeGroup {
   samples: RuntimeAlert[]
 }
 
-export interface BackupSnapshot {
-  id: string
-  time: number
-  data_added?: number
-  files_new?: number
-  files_changed?: number
-  total_bytes?: number
-  seconds?: number
-}
-
-export interface BackupRepo {
-  repo: string
-  snapshots: number
-  bytes: number
-  latest: number | null
-  state?: string
-  history: BackupSnapshot[]
-}
-
-export interface BackupStatus {
-  last_run: number | null
-  last_success: number | null
-  errors: string[]
-  apps: BackupRepo
-  photos: BackupRepo
-  mega: string
-  mega_repo: BackupRepo
-  restore_test: { at: number; from: string; ok: boolean } | null
-  schedule: string
-}
-
-export interface BackupsResponse {
-  enabled: boolean
-  status?: BackupStatus
-  checks: { level: "ok" | "warning" | "critical"; message: string }[]
-  healthy: boolean
-  browse_url?: string
-}
-
 export interface RuntimeAlertList {
   enabled: boolean
   days: number
@@ -824,9 +785,6 @@ export const api = {
     const days = filter.days ? `${query ? "&" : "?"}days=${filter.days}` : ""
     return fetchApi<RuntimeAlertList>(`/api/v1/runtime/alerts${query}${days}`, signal)
   },
-
-  getBackups: (signal?: AbortSignal): Promise<BackupsResponse> =>
-    fetchApi<BackupsResponse>("/api/v1/backups", signal),
 
   getLifecycle: (filter: ViewFilter, signal?: AbortSignal): Promise<LifecycleSummary> =>
     fetchApi<LifecycleSummary>(`/api/v1/lifecycle${viewQuery(filter)}`, signal),

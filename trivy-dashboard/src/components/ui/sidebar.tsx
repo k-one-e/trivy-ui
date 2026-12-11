@@ -22,7 +22,6 @@ import {
   ShieldAlert,
   Route,
   Activity,
-  DatabaseBackup,
 } from "lucide-react"
 import { cn, formatReportTypeName } from "@/lib/utils"
 import { Combobox } from "./combobox"
@@ -49,7 +48,6 @@ const VIEWS = [
   { id: "images", label: "Images", hint: "Findings per image", icon: Container },
   { id: "posture", label: "Posture", hint: "Kubescape configuration controls", icon: ShieldAlert },
   { id: "runtime", label: "Runtime", hint: "Unexpected behaviour seen in containers", icon: Activity },
-  { id: "backups", label: "Backups", hint: "Encrypted backups of the node: status and history", icon: DatabaseBackup },
 ] as const
 
 function formatCount(count: number): string {

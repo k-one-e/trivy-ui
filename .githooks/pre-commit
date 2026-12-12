@@ -1,0 +1,9 @@
+#!/bin/sh
+# Block commits that add secrets (gitleaks, staged changes only).
+# Enable once per clone: git config core.hooksPath .githooks
+# Bypass for a confirmed false positive: add its fingerprint to .gitleaksignore.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks not installed (brew install gitleaks) — secret scan skipped" >&2
+  exit 0
+fi
+exec gitleaks git --pre-commit --staged --redact --no-banner --verbose
